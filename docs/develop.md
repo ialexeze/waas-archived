@@ -30,6 +30,7 @@ The `Makefile` runs what CI runs:
 | `make ui` | The UI's frontend, into `internal/ui/web/dist` (needs Node) |
 | `make build-ui` | `bin/waas-ui`, its frontend built in |
 | `make image-ui` | The `waas-ui` image (`UI_IMAGE`, default `waas-ui:dev`) |
+| `make vuln` | Fails on a known vulnerability: govulncheck on the CLI's and the UI's Go code, and Trivy on the `waas-ui` image for a CRITICAL or HIGH finding with a fix (needs Docker and Trivy); `make vuln-cli` and `make vuln-ui` run each half |
 | `make chart-check` | Lints the `waas-ui` chart and renders it with every option on |
 | `make run-ui` | Builds the WaaS UI and runs it here, in memory; `SEED=1` adds sample deliveries |
 | `make release VERSION=v1.2.3` | The release commit and tag, every reference pinned (below) |
