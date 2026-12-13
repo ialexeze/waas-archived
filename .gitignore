@@ -1,7 +1,2 @@
 /bin/
 /dist/
-/ui/node_modules/
-# The built frontend; .keep lets the binary embed the directory unbuilt.
-/internal/ui/web/dist/*
-!/internal/ui/web/dist/.keep
-/ui/*.tsbuildinfo

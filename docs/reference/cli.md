@@ -66,7 +66,7 @@ waas deliver --plan plan.json --service NAME [--result FILE]
 
 `deliver` always runs from a plan. To deliver one service by hand, plan first: `waas plan --offline -o plan.json && waas deliver --plan plan.json --service api`.
 
-It outputs `outcome` (`unchanged`, `promoted`, `built` or `imported`) and `status`, among [others](outputs.md#waas-deliver). `waas.yaml`'s `dashboards` say where a delivery can be seen, and its summary links them: the GitOps controller's view of the app, and where deliveries are recorded, the [WaaS UI](../ui.md) or a system of your own ([Dashboards](waas-file.md#dashboards)). A record that fails never fails the delivery.
+It outputs `outcome` (`unchanged`, `promoted`, `built` or `imported`) and `status`, among [others](outputs.md#waas-deliver). `waas.yaml`'s `dashboards` say where a delivery can be seen, and its summary links them: the GitOps controller's view of the app, and where deliveries are recorded ([Dashboards](waas-file.md#dashboards)). A record that fails never fails the delivery.
 
 ## `waas notify`
 

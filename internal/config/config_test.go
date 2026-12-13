@@ -86,18 +86,18 @@ func TestLoad_Strict(t *testing.T) {
 	}
 }
 
-// Each dashboard needs an http or https URL; deliveries are one of waas
-// and custom. A file setting them well loads.
+// Each dashboard needs an http or https URL. A file setting them well
+// loads.
 func TestLoad_Dashboards(t *testing.T) {
 	dir := t.TempDir()
 	for body, want := range map[string]string{
-		"dashboards: { gitops: { name: Argo CD } }":                                            "dashboards.gitops.url is missing",
-		"dashboards: { gitops: { url: 'argocd.acme.com/{app}' } }":                             `dashboards.gitops.url: "argocd.acme.com/{app}" is not an http or https address`,
-		"dashboards: { deliveries: {} }":                                                       "dashboards.deliveries: one of waas: {url} and custom",
-		"dashboards: { deliveries: { waas: { url: https://w }, custom: { url: https://c } } }": "dashboards.deliveries: one of waas",
-		"dashboards: { deliveries: { custom: { name: G } } }":                                  "dashboards.deliveries.custom.url is missing",
-		"dashboards: { deliveries: { custom: { url: https://c, service_link: '***/x' } } }":    "dashboards.deliveries.custom.service_link",
-		"dashboards: { deliveries: { waas: { url: https://w, audience: x } } }":                `unknown field "audience"`,
+		"dashboards: { gitops: { name: Argo CD } }":                             "dashboards.gitops.url is missing",
+		"dashboards: { gitops: { url: 'argocd.acme.com/{app}' } }":              `dashboards.gitops.url: "argocd.acme.com/{app}" is not an http or https address`,
+		"dashboards: { deliveries: {} }":                                        "dashboards.deliveries.url is missing",
+		"dashboards: { deliveries: { name: G } }":                               "dashboards.deliveries.url is missing",
+		"dashboards: { deliveries: { url: https://c, service_link: '***/x' } }": "dashboards.deliveries.service_link",
+		"dashboards: { deliveries: { url: https://w, audience: x } }":           `unknown field "audience"`,
+		"dashboards: { deliveries: { waas: { url: https://w } } }":              `unknown field "waas"`,
 	} {
 		if _, err := Load(write(t, dir, "waas.yaml", body+"\n")); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: err = %v, want %q", body, err, want)
@@ -105,9 +105,9 @@ func TestLoad_Dashboards(t *testing.T) {
 	}
 	ok := write(t, dir, "ok.yaml", `dashboards:
   gitops: { name: Argo CD, url: "https://argocd.acme.com/applications/argocd/{app}-{environment}" }
-  deliveries: { custom: { name: Grafana, url: https://metrics.acme.com/d, service_link: "https://grafana.acme.com/d?var-service={service}" } }
+  deliveries: { name: Grafana, url: https://metrics.acme.com/d, service_link: "https://grafana.acme.com/d?var-service={service}" }
 `)
-	if c, err := Load(ok); err != nil || c.Dashboards.Deliveries.Custom.Name != "Grafana" {
+	if c, err := Load(ok); err != nil || c.Dashboards.Deliveries.Name != "Grafana" {
 		t.Errorf("%+v, %v", c, err)
 	}
 }

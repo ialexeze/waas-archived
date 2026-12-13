@@ -115,8 +115,8 @@ func Detect(getenv func(string) string, out io.Writer) Context {
 }
 
 // APIAudience is the audience of the OIDC token a delivery is recorded
-// with, whatever the CI: the one the WaaS UI expects.
-const APIAudience = "waas-ui"
+// with, whatever the CI: WaaS's name, which the endpoint trusts tokens for.
+const APIAudience = "waas"
 
 // ApiToken is what the endpoint deliveries are recorded to is signed in
 // with: key when there is one; else an OIDC token, the one given in

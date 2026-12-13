@@ -36,9 +36,9 @@ The image tag is `build-<run>-sha-<commit>`; without a run number, give `--tag`.
 
 ## Recording deliveries
 
-Each delivery that changed something or failed POSTs a record of itself as JSON where `waas.yaml`'s `dashboards.deliveries` says ([Dashboards](waas-file.md#dashboards)): the WaaS UI, at `<url>/api/record`, or a system of your own, at its `url` as it is. You don't need the WaaS UI to have the data. Without it, nothing is sent.
+Each delivery that changed something or failed POSTs a record of itself as JSON to the `url` of `waas.yaml`'s `dashboards.deliveries` ([Dashboards](waas-file.md#dashboards)), as it is: any system that keeps deliveries. Without it, nothing is sent.
 
-It signs in as `Authorization: Bearer`: `WAAS_API_KEY` when set, else `WAAS_API_ID_TOKEN`, else the CI's OIDC token for the audience `waas-ui`, whatever the CI. A record that fails is logged and never fails the delivery.
+It signs in as `Authorization: Bearer`: `WAAS_API_KEY` when set, else `WAAS_API_ID_TOKEN`, else the CI's OIDC token for the audience `waas`, whatever the CI. A record that fails is logged and never fails the delivery.
 
 ```json
 {
@@ -60,7 +60,7 @@ It signs in as `Authorization: Bearer`: `WAAS_API_KEY` when set, else `WAAS_API_
 
 `status` is `success` or `failure`; `outcome` is `built`, `imported`, `promoted` or `unchanged`, left out when it failed before deciding. `timestamp` is UTC with no zone.
 
-The recorded delivery's link goes in the run's summary and its notice: the WaaS UI's page for it; for a system of your own, its `service_link` filled from the record, else the `url` the endpoint answers with (`{"url": "https://…"}`).
+The recorded delivery's link goes in the run's summary and its notice: `service_link` filled from the record, else the `url` the endpoint answers with (`{"url": "https://…"}`).
 
 ## GitHub workflow inputs
 

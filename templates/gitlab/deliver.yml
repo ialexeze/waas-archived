@@ -32,7 +32,7 @@ variables:
       aud: sigstore
     # What a delivery is recorded with when there is no WAAS_API_KEY.
     WAAS_API_ID_TOKEN:
-      aud: waas-ui
+      aud: waas
   script:
     # Trivy scans the image, when the platform's policy has image_scan, and
     # writes the SBOM a signed image carries: the release the policy names,

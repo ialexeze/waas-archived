@@ -243,7 +243,7 @@ It's set in layers, as `values` is: the environment's, the repository's, then th
 - **The body is the delivery's summary:** the description (by default, the line saying the image was built, promoted or imported), then the same table as the run's summary (the image, the commit, how it was built, promoted or imported, the values file) and the policy's findings, the image scan's among them.
 - **The forge is the GitOps repository's:** github.com, gitlab.com, or the server of the CI the delivery runs in (GitHub Enterprise or a GitLab instance). `gitops.repo` must name a repository there. `$GIT_TOKEN`, which pushes, opens it too, so it needs to be allowed to open pull requests (on GitHub, `pull-requests: write`).
 - **Promotion waits for the merge:** a later environment promotes what the GitOps branch holds, so an image still in a pull request isn't promoted yet.
-- **The result says proposed:** the outcome is `proposed`, and `pull-request` is the pull request's page ([outputs](outputs.md#waas-deliver)). The run's summary and the notice link it, and leave out the live deployment's link. The WaaS UI lists it as proposed, and keeps showing what the environment ran before it as current.
+- **The result says proposed:** the outcome is `proposed`, and `pull-request` is the pull request's page ([outputs](outputs.md#waas-deliver)). The run's summary and the notice link it, and leave out the live deployment's link.
 - **Not with `write: false`:** that writes nothing, so there's nothing to propose.
 
 ## Writing nothing
@@ -252,7 +252,7 @@ When something else writes the tag, such as a Terraform stack that pins the vers
 
 ```yaml
 - { name: worker, write: false }                  # built from your code
-- { name: waas-ui, image: true, write: false }    # an image imported
+- { name: kyverno, image: true, write: false }    # an image imported
 ```
 
 `write: false` is the same on a built service and an [imported](#importing-an-image) one.

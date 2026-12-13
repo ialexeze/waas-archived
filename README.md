@@ -91,7 +91,7 @@ services: { dir: services, catalog: services }
 registry: europe-docker.pkg.dev/acme/images
 dashboards:
   gitops: { name: Argo CD, url: "https://argocd.acme.dev/applications/argocd/{app}-{environment}" }
-  deliveries: { waas: { url: https://waas.acme.dev } }
+  deliveries: { name: Grafana, url: https://metrics.acme.dev/deliveries }
 ```
 
 A repository can keep a `waas.yaml` of its own, laid over the platform's: where the GitOps repository is (`gitops: { repo: acme/gitops }`, which only a repository's own file can say, since it's read before the GitOps repository), whether it delivers one service. `waas plan` and `waas deliver` read what they need from it (`-f` names another), and a flag given wins over both. [The `waas.yaml` reference](docs/reference/waas-file.md) has every field.
@@ -104,7 +104,7 @@ The services file can also hold the platform's `policy`: rules a service can't o
 
 **An image updater** (Argo CD Image Updater, Flux's image automation). They watch a registry and write new tags back. They don't build or test the image, don't know which branch goes where, and can't tell production to take the image staging already runs instead of building a new one. WaaS does all of that before the tag is written.
 
-**A delivery platform.** WaaS adds no service to run (the [UI](docs/ui.md) is optional) and owns nothing but the image fields it writes. Your charts, your controller and your registry stay yours.
+**A delivery platform.** WaaS adds no service to run and owns nothing but the image fields it writes. Your charts, your controller and your registry stay yours.
 
 ## Quick start
 
@@ -130,7 +130,7 @@ jobs:
         services.from=gitops
       registry: ghcr.io              # docker signs in here with the job's token
     permissions:
-      id-token: write                # keyless signing, the WaaS UI
+      id-token: write                # keyless signing, recording deliveries
       contents: read
       packages: write                # ghcr.io
       pull-requests: read            # deliver_on: merged asks which pull request a push merged
