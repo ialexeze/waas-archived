@@ -93,8 +93,6 @@ runs:
         FILE: ${{ inputs.file }}
         SET: ${{ inputs.set }}
         WAAS_GITHUB_TOKEN: ${{ github.token }}
-        # Read only with waas.yaml's deliver.packages.github.
-        WAAS_PACKAGE_TOKEN: ${{ github.token }}
       run: |
         set -euo pipefail
         sets=()

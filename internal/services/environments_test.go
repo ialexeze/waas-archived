@@ -11,9 +11,9 @@ import (
 const withEnvironments = `{
   "metadata": {
     "environments": [
-      {"name": "uat", "branch": "develop", "domain": "shop-uat", "build": {"configuration": "Debug"}},
-      {"name": "staging", "branch": "release", "domain": "shop-stg", "build": {"configuration": "Release"}},
-      {"name": "production", "branch": "main", "domain": "shop", "build": {"configuration": "Release"}}
+      {"name": "uat", "branch": "develop", "domain": "shop-uat"},
+      {"name": "staging", "branch": "release", "domain": "shop-stg"},
+      {"name": "production", "branch": "main", "domain": "shop"}
     ]
   },
   "repositories": {
@@ -32,9 +32,9 @@ func TestEnvironments_Parsed(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := Environments{
-		{Name: "uat", Branch: "develop", Domain: "shop-uat", BuildConfiguration: "Debug"},
-		{Name: "staging", Branch: "release", Domain: "shop-stg", BuildConfiguration: "Release"},
-		{Name: "production", Branch: "main", Domain: "shop", BuildConfiguration: "Release"},
+		{Name: "uat", Branch: "develop", Domain: "shop-uat"},
+		{Name: "staging", Branch: "release", Domain: "shop-stg"},
+		{Name: "production", Branch: "main", Domain: "shop"},
 	}
 	if !reflect.DeepEqual(f.Environments, want) {
 		t.Errorf("environments = %+v", f.Environments)
@@ -162,7 +162,7 @@ func TestPlanPush(t *testing.T) {
 
 	// A file without environments takes the defaults.
 	p, _ = PlanPush(Request{File: filepath.Join(dir, "plain.json"), Monorepo: true}, "dev")
-	if !p.Deliver || p.Name != "staging" || p.Domain != "staging" || p.BuildConfiguration != "Release" || len(p.Services) != 1 {
+	if !p.Deliver || p.Name != "staging" || p.Domain != "staging" || len(p.Services) != 1 {
 		t.Errorf("defaults on dev = %+v", p)
 	}
 

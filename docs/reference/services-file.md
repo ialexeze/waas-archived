@@ -6,8 +6,8 @@ A services file lists what repositories deliver. It lives in the GitOps reposito
 metadata:
   deliver_on: merged
   environments:
-    - { name: staging, branch: dev, domain: shop-staging, build: { configuration: Release }, deliver_on: push }
-    - { name: production, branch: main, domain: shop, build: { configuration: Release } }
+    - { name: staging, branch: dev, domain: shop-staging, deliver_on: push }
+    - { name: production, branch: main, domain: shop }
 
 repositories:
   shop-web: { project: { type: nx, version: "22" } }
@@ -20,7 +20,7 @@ services:
   - { repository: shop-web, name: admin, environments: [staging] }
   - repository: shop-api
     name: api
-    directory: src/Api
+    project: { run: dotnet restore src/Api }
     tests:
       - { name: unit, run: dotnet test }
       - { name: smoke, jig: test/jig.yaml, phase: post_build }
@@ -46,8 +46,8 @@ A field this page doesn't list is refused, so a misspelt one never goes unnotice
 
 ```yaml
 environments:
-  - { name: staging, branch: dev, domain: shop-staging, build: { configuration: Release } }
-  - { name: production, branch: main, domain: shop, build: { configuration: Release } }
+  - { name: staging, branch: dev, domain: shop-staging }
+  - { name: production, branch: main, domain: shop }
 ```
 
 | Field | What it is |
@@ -55,7 +55,6 @@ environments:
 | `name` | the environment, such as `staging` |
 | `branch` | the branch that delivers to it; a push to any other branch delivers nothing |
 | `domain` | completes each service's values key, `<name>-<domain>` (the name alone when empty) |
-| `build.configuration` | passed to the build: .NET's configuration |
 | `deliver_on` | which pushes to `branch` deliver; this environment's own wins over `metadata.deliver_on` |
 | `values` | where images are written in this environment ([Where the image is written](#where-the-image-is-written)) |
 
@@ -93,17 +92,15 @@ One entry per service:
 | `name` | required | what the service delivers as: its image is `<registry>/<name>-<domain>`, and its values key `<name>-<domain>` |
 | `repository` | | the repository it's built from |
 | `environments` | `metadata.default_environments` | where it delivers |
-| `directory` | the root | the service's directory: .NET's `<directory>/<directory>.csproj` |
 | `project` | none | how the code is built ([Projects](#projects)) |
 | `build.dockerfile` | `Dockerfile` | the Dockerfile |
 | `build.target` | the last stage | the Dockerfile stage |
 | `build.context` | the root | the build context |
-| `build.args` | | build arguments, `KEY: value`, over the project type's (`NX_PROJECT`); a service's merge over its repository's by key |
+| `build.args` | | build arguments, `KEY: value`; a service's merge over its repository's by key. The same in every environment: an image is promoted as it is, so what differs per environment belongs in the values |
 | `build.secrets` | | build secrets, each `{ id, env }` (an environment variable) or `{ id, src }` (a file, from the repository's root), for the Dockerfile's `RUN --mount=type=secret,id=…`; never in the image's history. A service's replace its repository's |
 | `image` | `false` | `true`: deliver the image its Dockerfile names, instead of building ([Importing an image](#importing-an-image)) |
 | `verify` | none | with `image`: how the image's own signature is checked before it's imported |
 | `write` | `true` | `false`: push and sign the image only, and write it nowhere ([Writing nothing](#writing-nothing)) |
-| `service_type` | `unknown` | for the record and the notice, such as `backend` |
 | `promote` | the environment before, the same service | where its image is promoted from, or `false` to always build ([Promotion](#promotion)) |
 | `tests` | none | the service's tests ([Tests](#tests)) |
 | `values` | the environment's | where its image is written |
@@ -129,24 +126,32 @@ An entry's `extra` is laid over its repository's key by key, like `project`, and
 
 ## Projects
 
-`project` is how a service's code is built before its image, in the toolchain's image: nothing is installed on the runner, only Docker is needed.
+`project` is what runs before the image is built, in a toolchain image: nothing is installed on the runner, only Docker is needed. A type is a default image and default commands; `run` replaces the commands.
 
 ```yaml
 project: { type: dotnet, version: "9.0.x", image: mirror.acme/dotnet-sdk:9.0 }
 project: { type: nx, name: web } # the Nx project, when it isn't the service's name
-project: nx                     # the type alone: its default version and image
+project: nx                     # the type alone: its default version, image and commands
+project:                        # your own commands, in the type's image
+  type: nx
+  run: |
+    npm ci --legacy-peer-deps
+    npx nx build web --configuration=production
+project: { image: golang:1.23, run: go generate ./... }  # no type: your image, your commands
 ```
 
-| `type` | Builds | Default image | Build arguments |
-|---|---|---|---|
-| `dotnet` | `dotnet restore <directory>/<directory>.csproj` | `mcr.microsoft.com/dotnet/sdk:<version>`, `9.0` | `ASPNETCORE_ENVIRONMENT`, `BUILD_CONFIGURATION`, `SERVICE_DIR` |
-| `nx` | `npm install`, `nx build <name> --configuration=<environment>`, then checks `dist/apps/<name>` | `node:<version>`, `22` | `NX_PROJECT` |
-| any other, or none | nothing: the Dockerfile builds it all | none | |
+| `type` | Runs | Default image |
+|---|---|---|
+| `dotnet` | `dotnet restore` | `mcr.microsoft.com/dotnet/sdk:<version>`, `9.0` |
+| `nx` | `npm ci`, then `npx nx build <name>` | `node:<version>`, `22` |
+| any other, or none | nothing: the Dockerfile builds it all | none: the runner |
 
+- `run` replaces the type's commands. It is a shell script, one line or a `|` block, run as a test's `run` is: with `sh -e -c`, so it stops at the first command that fails, at the repository's root, with `WAAS_SERVICE` set.
 - `version` is the toolchain's: .NET's, Node's for `nx`. `9.0.x` is the tag `9.0`.
-- `image` replaces the default, such as a mirror.
+- `image` replaces the default, such as a mirror; without a type, it is where `run` runs, else the runner.
 - `name` is the project's name in its workspace, an Nx project's; default the service's name.
-- The repository is mounted at `/src`, the commands run as the runner's user, and `HOME` is a directory kept on the runner (`waas/home` in its cache directory), so NuGet's and npm's caches outlive the run.
+- A type gives no build arguments: say them in `build.args`.
+- The repository is mounted at `/src`, the commands run as the runner's user, and `HOME` is a directory kept on the runner (`waas/home` in its cache directory), so package caches, such as NuGet's and npm's, outlive the run.
 - A service's `project` merges over its repository's: `project: { version: "8.0.x" }` keeps the type.
 
 ## Tests
@@ -162,7 +167,7 @@ tests:
 | Field | Default | What it is |
 |---|---|---|
 | `name` | required | letters, digits, `_` and `-` |
-| `run` or `jig` | one of them | a shell command, or a [jig](https://github.com/intentd/jig) file run with `jig run <file> -s <image>` |
+| `run` or `jig` | one of them | a shell script, one line or a `|` block, run with `sh -e -c` as `project.run` is; or a [jig](https://github.com/intentd/jig) file run with `jig run <file> -s <image>` |
 | `phase` | `pre_build` | `pre_build`, before anything is built; `post_build`, on the built image before it is pushed: an image whose tests fail is never published |
 | `directory` | the root | where the test runs, from the repository's root |
 | `image` | by phase | where a `run` test runs: an image, or `project` for the project's toolchain image. Without it, a `pre_build` test runs in the project's toolchain image and a `post_build` test on the runner, next to the built image. A jig test always runs on the runner |

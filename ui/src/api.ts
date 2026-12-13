@@ -7,7 +7,6 @@ export interface Delivery {
   at: string;
   environment: string;
   service: string;
-  service_type: string;
   status: Status;
   outcome?: string;
   duration_seconds: number;

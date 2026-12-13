@@ -124,10 +124,9 @@ type Services struct {
 
 // Deliver is how deliveries run.
 type Deliver struct {
-	Promote  *bool     `yaml:"promote" json:"promote,omitempty"`
-	Compare  string    `yaml:"compare" json:"compare,omitempty"`
-	Packages *Packages `yaml:"packages" json:"packages,omitempty"`
-	Signing  *Signing  `yaml:"signing" json:"signing,omitempty"`
+	Promote *bool    `yaml:"promote" json:"promote,omitempty"`
+	Compare string   `yaml:"compare" json:"compare,omitempty"`
+	Signing *Signing `yaml:"signing" json:"signing,omitempty"`
 }
 
 // Signing is how images are signed: with a key, or keyless; unset, they
@@ -145,13 +144,6 @@ type Keyless struct {
 	Enabled  *bool  `yaml:"enabled" json:"enabled,omitempty"`
 	Identity string `yaml:"identity" json:"identity,omitempty"`
 	Issuer   string `yaml:"issuer" json:"issuer,omitempty"`
-}
-
-// Packages is how builds read private packages.
-type Packages struct {
-	GitHub       *bool    `yaml:"github" json:"github,omitempty"`
-	NuGetSources []string `yaml:"nuget_sources" json:"nuget_sources,omitempty"`
-	User         string   `yaml:"user" json:"user,omitempty"`
 }
 
 // Notify is how notices are sent.

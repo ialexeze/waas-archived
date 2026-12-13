@@ -27,13 +27,13 @@ import (
 
 // The GitOps repository's services file: web is a Dockerfile alone, with a
 // test in its own image before the build, and after it one on the image and,
-// with jig installed, one in a cluster; api restores a .NET project in the
-// SDK's image, and runs a test there.
+// with jig installed, one in a cluster; api restores its .NET project in
+// the SDK's image, by its own run, and runs a test there.
 const servicesFile = `metadata:
   deliver_on: merged
   environments:
-    - { name: staging, branch: dev, domain: shop-staging, build: { configuration: Release } }
-    - { name: production, branch: main, domain: shop, build: { configuration: Release } }
+    - { name: staging, branch: dev, domain: shop-staging }
+    - { name: production, branch: main, domain: shop }
 repositories:
   shop:
     project: { type: dotnet, version: "9.0.x" }
@@ -47,8 +47,8 @@ services:
       - { name: smoke, run: 'docker run --rm "$WAAS_IMAGE" cat /hello', phase: post_build }
 %s  - repository: shop
     name: api
-    directory: Api
-    build: { dockerfile: Dockerfile.api }
+    project: { run: dotnet restore Api }
+    build: { dockerfile: Dockerfile.api, args: { SERVICE_DIR: Api } }
     tests:
       - { name: sdk, run: "dotnet --version", image: project }
 `
@@ -221,7 +221,7 @@ func setup(t *testing.T) *world {
 	w.write(w.shop, "Api/Api.csproj", `<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net9.0</TargetFramework><OutputType>Exe</OutputType></PropertyGroup></Project>`)
 	w.write(w.shop, "Api/Program.cs", `System.Console.WriteLine("api");`)
 	// The image takes what the restore wrote: it fails to build without it.
-	w.write(w.shop, "Dockerfile.api", "FROM busybox:1.36\nARG ASPNETCORE_ENVIRONMENT\nRUN echo \"$ASPNETCORE_ENVIRONMENT\" > /env\nCOPY Api/obj/project.assets.json /assets.json\n")
+	w.write(w.shop, "Dockerfile.api", "FROM busybox:1.36\nARG SERVICE_DIR\nCOPY $SERVICE_DIR/obj/project.assets.json /assets.json\n")
 	w.write(w.shop, ".gitignore", "Api/obj/\n")
 	w.git(w.shop, "init", "-q", "-b", "dev")
 	w.git(w.shop, "add", ".")

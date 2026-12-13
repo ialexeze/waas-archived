@@ -7,8 +7,8 @@ import (
 )
 
 func TestEntryAccessors(t *testing.T) {
-	e := Entry{"name": "api", "repository": "shop", "service_type": "web", "promote": false, "count": 3}
-	if e.Name() != "api" || e.Repository() != "shop" || e.Text("service_type") != "web" || e.Text("count") != "" || e.Text("none") != "" {
+	e := Entry{"name": "api", "repository": "shop", "kind": "web", "promote": false, "count": 3}
+	if e.Name() != "api" || e.Repository() != "shop" || e.Text("kind") != "web" || e.Text("count") != "" || e.Text("none") != "" {
 		t.Errorf("text: %v", e)
 	}
 	if _, on := e.Promotion(); on {

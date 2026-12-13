@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rollwright/waas/internal/build"
 	"github.com/rollwright/waas/internal/policy"
 	"github.com/rollwright/waas/internal/scan"
 	"github.com/rollwright/waas/internal/services"
@@ -37,24 +36,13 @@ func CheckPolicy(p *services.Plan, root string, today time.Time) []policy.Findin
 }
 
 // Subject is entry e's delivery in plan p, as the policy checks it: its
-// Dockerfile under root, its stage, the build arguments its project gives
-// the image, and how the image is signed.
+// Dockerfile under root, its stage, its build arguments, and how the image
+// is signed.
 func Subject(p *services.Plan, e services.Entry, root string) policy.Subject {
-	environment, configuration := p.Name, p.BuildConfiguration
 	path := dockerfileOf(e)
-	d := policy.Dockerfile{Path: path, Target: e.Build().Target}
+	d := policy.Dockerfile{Path: path, Target: e.Build().Target, Args: e.Build().Args}
 	d.Content, d.Err = os.ReadFile(filepath.Join(root, path))
-	nx := e.Project().Name
-	if nx == "" {
-		nx = e.Name()
-	}
-	s := build.Settings{Directory: e.Text("directory"), Environment: environment, Configuration: configuration, NxProject: nx}
-	var args [][2]string
-	if pr, err := build.New(e.Project().Type, s); err == nil {
-		args = pr.BuildArgs()
-	}
-	d.Args = build.Image{BuildArgs: args}.WithBuildArgs(e.Build().Args).BuildArgs
-	return policy.Subject{Service: e.Name(), Environment: environment, Dockerfile: d,
+	return policy.Subject{Service: e.Name(), Environment: p.Name, Dockerfile: d,
 		Signed: p.Signing != nil, SBOM: p.Signing.AttestsSBOM()}
 }
 

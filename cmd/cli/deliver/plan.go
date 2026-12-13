@@ -46,8 +46,8 @@ func readPlan(file, entry string) (*services.Plan, services.Entry, error) {
 }
 
 // request is the delivery of e, the service named name in the plan p,
-// with the settings s: its values key (<name>-<domain>), environment and
-// build configuration, its project, Dockerfile and stage, where its image is
+// with the settings s: its values key (<name>-<domain>) and environment,
+// its project, Dockerfile and stage, where its image is
 // written (or that it writes nothing), its tests, the environment it
 // promotes from (unless s says never), what an online plan decided, and
 // whether it checked the pushes.
@@ -84,25 +84,9 @@ func request(c ci.Context, p *services.Plan, e services.Entry, name string, s *c
 			return r, err
 		}
 	}
-	pk := s.Deliver.Packages
 	project := e.Project()
-	settings := build.Settings{Version: project.Version, Image: project.Image, Root: ".", Directory: e.Text("directory"),
-		Environment: p.Name, Configuration: p.BuildConfiguration, ArtifactDir: "dist", NuGetSources: pk.NuGetSources,
-		PackageUser: pk.User, PackageToken: env.Get(env.PackageToken, "")}
-	if project.Type == "nx" {
-		settings.NxProject = or(project.Name, name)
-	}
-	if *pk.GitHub {
-		if settings.PackageUser == "" {
-			settings.PackageUser = c.Event().Actor
-		}
-		added, err := build.GitHubPackages(settings.PackageUser)
-		if err != nil {
-			return r, err
-		}
-		r.Image.Secrets = append(r.Image.Secrets, added...)
-	}
-	if r.Project, err = build.New(project.Type, settings); err != nil {
+	if r.Project, err = build.New(project.Type, build.Settings{Version: project.Version, Image: project.Image, Root: ".",
+		Name: or(project.Name, name), Run: project.Run, Service: r.Service}); err != nil {
 		return r, err
 	}
 	raw, _ := json.Marshal(e["tests"])

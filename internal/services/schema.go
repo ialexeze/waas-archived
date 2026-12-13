@@ -64,12 +64,9 @@ type metadataSchema struct {
 }
 
 type environmentSchema struct {
-	Name   string `yaml:"name"`
-	Branch string `yaml:"branch"`
-	Domain string `yaml:"domain"`
-	Build  *struct {
-		Configuration string `yaml:"configuration"`
-	} `yaml:"build"`
+	Name      string           `yaml:"name"`
+	Branch    string           `yaml:"branch"`
+	Domain    string           `yaml:"domain"`
 	DeliverOn *deliverOnSchema `yaml:"deliver_on"`
 	Values    *valuesSchema    `yaml:"values"`
 }
@@ -87,13 +84,11 @@ type readerFields struct {
 // serviceFields are what an entry and its repository's defaults both set.
 type serviceFields struct {
 	Environments []string       `yaml:"environments"`
-	Directory    string         `yaml:"directory"`
 	Project      *projectSchema `yaml:"project"`
 	Build        *buildSchema   `yaml:"build"`
 	Image        bool           `yaml:"image"`
 	Verify       *verifySchema  `yaml:"verify"`
 	Write        *bool          `yaml:"write"`
-	ServiceType  string         `yaml:"service_type"`
 	Promote      *promoteSchema `yaml:"promote"`
 	Tests        []testSchema   `yaml:"tests"`
 	Values       *valuesSchema  `yaml:"values"`
@@ -158,6 +153,7 @@ type projectSchema struct {
 	Version string `yaml:"version"`
 	Image   string `yaml:"image"`
 	Name    string `yaml:"name"`
+	Run     string `yaml:"run"`
 }
 
 // UnmarshalYAML takes the type alone, or the object.

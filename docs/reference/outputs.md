@@ -13,7 +13,7 @@ The plan is printed as JSON on stdout: its environment, and each service with wh
 | `matrix` | the services that change, as a JSON list: a job matrix |
 | `environment` | where the push delivers; empty when nowhere |
 | `trigger` | why it delivers or doesn't: the environment's `deliver_on`, and whether this push meets it |
-| `domain`, `config` | the environment's domain and build configuration |
+| `domain` | the environment's domain |
 | `promote_from_environment`, `promote_from_domain` | the environment before, which services promote from unless their `promote` says otherwise; empty when none |
 | `monorepo`, `service` | whether the repository delivers several services; the polyrepo's service |
 | `all-services`, `<environment>-services` | every service the file gives the repository, as a JSON list; those of one environment |
@@ -38,7 +38,7 @@ The plan is printed as JSON on stdout: its environment, and each service with wh
 
 ```json
 {"service": "api-staging", "environment": "staging", "outcome": "built", "status": "success",
- "image": "build-12-sha-0bf6e22", "tag": "build-12-sha-0bf6e22", "duration": 95, "service_type": "backend"}
+ "image": "build-12-sha-0bf6e22", "tag": "build-12-sha-0bf6e22", "duration": 95}
 ```
 
 | Field | What it is |
@@ -48,7 +48,6 @@ The plan is printed as JSON on stdout: its environment, and each service with wh
 | `outcome`, `status` | as the outputs |
 | `image`, `tag` | the tag delivered |
 | `duration` | how long it took, in seconds |
-| `service_type` | the services file's `service_type`, when set |
 | `policy_warnings` | how many of the policy's findings for the service warn; `notify` adds them up and says so in the notice |
 
 ## `waas notify`

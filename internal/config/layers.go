@@ -46,9 +46,8 @@ func Defaults() *Config {
 		GitOps:     &GitOps{Ref: "main", Attempts: 3, Author: &Author{Name: "waas", Email: "waas@users.noreply.github.com"}},
 		Services:   &Services{From: "repository"},
 		Registry:   env.Get(env.ArtifactRegistry, ""),
-		Deliver: &Deliver{Promote: &yes, Packages: &Packages{GitHub: &no},
-			Signing: &Signing{SBOM: &yes, Keyless: &Keyless{Enabled: &no}}},
-		Notify: &Notify{Always: &no},
+		Deliver:    &Deliver{Promote: &yes, Signing: &Signing{SBOM: &yes, Keyless: &Keyless{Enabled: &no}}},
+		Notify:     &Notify{Always: &no},
 	}
 }
 

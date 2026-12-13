@@ -27,12 +27,12 @@ func TestLayers_Merged(t *testing.T) {
 	f := false
 	local := &Config{Registry: "local.example/r", Services: &Services{Dir: "services"}, Deliver: &Deliver{Promote: &f}}
 	gitops := &Config{Registry: "gitops.example/r", Services: &Services{Dir: "other", Catalog: "catalog"},
-		Deliver: &Deliver{Promote: &[]bool{true}[0], Packages: &Packages{NuGetSources: []string{"a", "b"}}},
+		Deliver: &Deliver{Promote: &[]bool{true}[0], Compare: "git"},
 		GitOps:  &GitOps{Attempts: 5}}
 	c := Layers{Set: set, Local: local, GitOps: gitops}.Merged()
 	if c.Registry != "set.example/r" || c.GitOps.Attempts != 7 || c.GitOps.Ref != "main" || c.Services.Dir != "services" ||
-		c.Services.Catalog != "catalog" || *c.Deliver.Promote || !reflect.DeepEqual(c.Deliver.Packages.NuGetSources, []string{"a", "b"}) ||
-		*c.Deliver.Packages.GitHub || c.Services.From != "repository" || c.GitOps.Author.Name != "waas" {
+		c.Services.Catalog != "catalog" || *c.Deliver.Promote || c.Deliver.Compare != "git" ||
+		c.Services.From != "repository" || c.GitOps.Author.Name != "waas" {
 		t.Errorf("merged %+v", c)
 	}
 	if local.Services.Catalog != "" || gitops.GitOps.Ref != "" {
@@ -76,12 +76,12 @@ func TestLoad_Strict(t *testing.T) {
 			t.Errorf("err = %v, want it to mention %q", err, want)
 		}
 	}
-	p = write(t, dir, "ok.yaml", "gitops: { repo: acme/gitops }\nservices: { from: gitops, catalog: services }\ndeliver: { promote: false, packages: { nuget_sources: [a] } }\n")
+	p = write(t, dir, "ok.yaml", "gitops: { repo: acme/gitops }\nservices: { from: gitops, catalog: services }\ndeliver: { promote: false, compare: git }\n")
 	c, err := Load(p)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.GitOps.Repo != "acme/gitops" || *c.Deliver.Promote || !reflect.DeepEqual(c.Deliver.Packages.NuGetSources, []string{"a"}) {
+	if c.GitOps.Repo != "acme/gitops" || *c.Deliver.Promote || c.Deliver.Compare != "git" {
 		t.Errorf("loaded %+v", c)
 	}
 }

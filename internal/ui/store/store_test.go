@@ -16,7 +16,7 @@ var t0 = time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
 
 func rec(env, svc, status string, ago time.Duration) Record {
 	return Record{At: t0.Add(-ago), WrittenBy: "key:ci", Delivery: metrics.Delivery{
-		Environment: env, Service: svc, Status: status, ServiceType: "dotnet", Outcome: "built",
+		Environment: env, Service: svc, Status: status, Outcome: "built",
 		Duration: 90, Commit: "abcdef0", Author: "dev", Message: "Fix", RunURL: "https://ci/run/1",
 		ImageTag: "build-1-sha-abcdef0", RunID: "1", TriggeredBy: "dev"}}
 }

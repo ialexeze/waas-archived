@@ -2,18 +2,16 @@
   "metadata": {
     "description": "Every repository's services, one entry per service",
     "environments": [
-      { "name": "staging", "branch": "dev", "domain": "shop-staging", "build": { "configuration": "Release" } },
-      { "name": "production", "branch": "main", "domain": "shop", "build": { "configuration": "Release" } }
+      { "name": "staging", "branch": "dev", "domain": "shop-staging" },
+      { "name": "production", "branch": "main", "domain": "shop" }
     ]
   },
   "repositories": {
     "shop-web": {
-      "project": { "type": "nx", "version": "22.x" },
-      "service_type": "frontend"
+      "project": { "type": "nx", "version": "22.x" }
     },
     "shop-api": {
       "project": { "type": "dotnet", "version": "9.0.x" },
-      "service_type": "backend",
       "branches": { "develop": "staging", "main": "production" },
       "values": { "image": { "repository": "image.repository", "tag": "image.tag" } }
     }
@@ -21,6 +19,6 @@
   "services": [
     { "repository": "shop-web", "name": "storefront" },
     { "repository": "shop-web", "name": "admin", "environments": ["staging"] },
-    { "repository": "shop-api", "name": "api", "directory": "src/Api" }
+    { "repository": "shop-api", "name": "api", "project": { "run": "dotnet restore src/Api" } }
   ]
 }

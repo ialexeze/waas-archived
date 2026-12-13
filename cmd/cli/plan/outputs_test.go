@@ -83,14 +83,14 @@ func TestPlan_Outputs(t *testing.T) {
 	t.Setenv("WAAS_MERGED", "true")
 	dir := t.TempDir()
 	file := filepath.Join(dir, "s.json")
-	doc := `{"metadata": {"environments": [{"name": "staging", "branch": "dev", "domain": "s"}, {"name": "live", "branch": "main", "domain": "l", "build": {"configuration": "Production"}}]},
+	doc := `{"metadata": {"environments": [{"name": "staging", "branch": "dev", "domain": "s"}, {"name": "live", "branch": "main", "domain": "l"}]},
 	  "services": [{"name": "a"}, {"name": "b", "environments": ["staging"]}]}`
 	if err := os.WriteFile(file, []byte(doc), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	got := outputs(t, "plan", "--offline", "--set", "services.file="+file, "--branch", "main")
 	for k, want := range map[string]string{
-		"deliver": "true", "environment": "live", "domain": "l", "config": "Production",
+		"deliver": "true", "environment": "live", "domain": "l",
 		"promote_from_environment": "staging", "promote_from_domain": "s",
 		// Each service carries where its image is written (gitops), and the
 		// environment it promotes from and where its image is read there.

@@ -17,7 +17,7 @@ const plan = `{
   "deliver": true, "name": "production", "branch": "main", "domain": "shop", "build_configuration": "Release", "tag": "build-9-sha-0bf6e22",
   "promote_from": {"name": "staging", "branch": "dev", "domain": "shop-staging"},
   "services": [
-    {"name": "web", "project": {"type": "nx", "version": "20.x", "image": "mirror/node:20"}, "service_type": "frontend", "build": {"dockerfile": "web.Dockerfile", "target": "serve", "args": {"A": "1"}, "secrets": [{"id": "npm", "env": "NPM_TOKEN"}]},
+    {"name": "web", "project": {"type": "nx", "version": "20.x", "image": "mirror/node:20"}, "build": {"dockerfile": "web.Dockerfile", "target": "serve", "args": {"A": "1"}, "secrets": [{"id": "npm", "env": "NPM_TOKEN"}]},
      "delivery_name": "web-shop",
      "action": "build", "current": "build-8-sha-1111111", "next": "build-9-sha-0bf6e22",
      "gitops": {"path": "environment/production", "key": ".services.web-shop"},
@@ -67,8 +67,8 @@ func TestRequest(t *testing.T) {
 	if !reflect.DeepEqual(r.Image.BuildArgs, [][2]string{{"A", "1"}}) || !reflect.DeepEqual(r.Image.Secrets, []string{"id=npm,env=NPM_TOKEN"}) {
 		t.Errorf("build args %v, secrets %v", r.Image.BuildArgs, r.Image.Secrets)
 	}
-	if b := r.Project.BuildArgs(); len(b) != 1 || b[0] != [2]string{"NX_PROJECT", "web"} {
-		t.Errorf("nx project %v", b)
+	if c := r.Project.Commands(); len(c) != 2 || c[1].Args[3] != "web" {
+		t.Errorf("nx project %v", c)
 	}
 	if p := r.Promote; p == nil || p.Service != "web-shop-staging" || p.Environment != "staging" || p.Target.Path != "environment/staging" {
 		t.Errorf("promote %+v", p)

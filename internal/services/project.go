@@ -14,9 +14,12 @@ type Project struct {
 	// Name is the project's name in its workspace: an Nx project's; ""
 	// is the service's name.
 	Name string `json:"name,omitempty"`
+	// Run, set, builds instead of the type's commands: a shell script, one
+	// line or a block, run as a test's run is.
+	Run string `json:"run,omitempty"`
 }
 
-var projectKeys = []string{"type", "version", "image", "name"}
+var projectKeys = []string{"type", "version", "image", "name", "run"}
 
 // parseProject checks the project at key of o, and writes a shorthand back
 // as the object it stands for.
@@ -39,5 +42,5 @@ func (e Entry) Project() Project {
 	if !ok {
 		return Project{}
 	}
-	return Project{Type: o.Text("type"), Version: o.Text("version"), Image: o.Text("image"), Name: o.Text("name")}
+	return Project{Type: o.Text("type"), Version: o.Text("version"), Image: o.Text("image"), Name: o.Text("name"), Run: o.Text("run")}
 }

@@ -13,16 +13,16 @@ import (
 	"github.com/rollwright/waas/internal/services"
 )
 
-// Recheck reads the service's own Dockerfile and stage, with the build
-// arguments its project gives the image, and fails only on a denial.
+// Recheck reads the service's own Dockerfile and stage, with its build
+// arguments, and fails only on a denial.
 func TestRecheck(t *testing.T) {
 	root := t.TempDir()
 	dockerfile := "ARG SERVICE_DIR\nFROM mcr.microsoft.com/dotnet/aspnet:8.0 AS ok\nFROM node:${SERVICE_DIR} AS web\n"
 	if err := os.WriteFile(filepath.Join(root, "web.Dockerfile"), []byte(dockerfile), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	e := services.Entry{"name": "web", "build": map[string]any{"dockerfile": "web.Dockerfile", "target": "web"},
-		"directory": "20", "project": map[string]any{"type": "dotnet"}}
+	args := map[string]any{"SERVICE_DIR": "20"}
+	e := services.Entry{"name": "web", "build": map[string]any{"dockerfile": "web.Dockerfile", "target": "web", "args": args}}
 	p := &services.Plan{Policy: &policy.Policy{OnViolation: policy.Deny,
 		BaseImages: &policy.BaseImageRule{Allow: []policy.Allowed{{Image: "mcr.microsoft.com/dotnet/aspnet"}}}}}
 	p.Name = "production"
@@ -30,12 +30,12 @@ func TestRecheck(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "web.Dockerfile:3 FROM node:20") {
 		t.Errorf("err = %v", err)
 	}
-	e["build"] = map[string]any{"dockerfile": "web.Dockerfile", "target": "ok"}
+	e["build"] = map[string]any{"dockerfile": "web.Dockerfile", "target": "ok", "args": args}
 	if err := Recheck(p, e, root, time.Now()); err != nil {
 		t.Errorf("allowed stage: %v", err)
 	}
 	p.Policy.OnViolation = policy.Warn
-	e["build"] = map[string]any{"dockerfile": "web.Dockerfile", "target": "web"}
+	e["build"] = map[string]any{"dockerfile": "web.Dockerfile", "target": "web", "args": args}
 	if err := Recheck(p, e, root, time.Now()); err != nil {
 		t.Errorf("a warning fails: %v", err)
 	}
