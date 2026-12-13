@@ -114,6 +114,7 @@ func Parse(path string, raw []byte) (*File, error) {
 	f.Policy = parsePolicy(root)
 	checkPromotions(f, root)
 	checkImports(f, root)
+	checkWrites(f, root)
 	checkBranches(f, inv.add)
 
 	if len(inv.Problems) > 0 {
@@ -180,6 +181,8 @@ func checkEntry(o object) {
 		o.add("%s is missing its name", o.At)
 	}
 	o.Texts("environments", "a list")
+	o.Bool("image")
+	o.Bool("write")
 	parseProject(o, "project")
 	parseBuild(o, "build")
 	parseValues(o, "values")
@@ -199,6 +202,8 @@ func parseRepositories(root object) map[string]Entry {
 		if !ok {
 			continue
 		}
+		d.Bool("image")
+		d.Bool("write")
 		parseProject(d, "project")
 		parseBuild(d, "build")
 		parseValues(d, "values")

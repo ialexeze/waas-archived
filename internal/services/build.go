@@ -50,7 +50,8 @@ func (e Entry) Build() ImageBuild {
 //
 // Unset, the environment before the one delivered to, the same service.
 // from promotes the environments after it in metadata.environments' order;
-// it, and those before it, build.
+// it, and those before it, build. A service that sets write: false never
+// promotes: no tag of it is written to promote from.
 type Promotion struct {
 	// From is the environment; "" is the one before.
 	From string `json:"from,omitempty"`
@@ -87,9 +88,13 @@ func parsePromote(o object, key string, envs []string) {
 	}
 }
 
-// Promotion is where e promotes from; ok false when it sets promote: false.
+// Promotion is where e promotes from; ok false when it sets promote: false,
+// or write: false.
 func (e Entry) Promotion() (p Promotion, ok bool) {
 	o := e.fields()
+	if !e.Writes() {
+		return Promotion{}, false
+	}
 	if b, isBool := o.Raw("promote").(bool); isBool && !b {
 		return Promotion{}, false
 	}

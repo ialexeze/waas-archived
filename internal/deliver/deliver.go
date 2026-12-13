@@ -13,6 +13,10 @@
 //  5. the image build, its post_build tests, then the push;
 //  6. sign it, then write it to the GitOps repository.
 //
+// A service that writes nothing (NoWrite) has no GitOps step: it promotes
+// from nowhere, it is unchanged when the registry holds its image already,
+// and it ends once the image is pushed and signed.
+//
 // An imported service (Import) builds nothing: after the preflight, its
 // image is verified when asked, tested and scanned, then copied, signed and
 // written (importImage).
@@ -51,13 +55,15 @@ type Outcome string
 func (o Outcome) Recorded() bool { return o != Unchanged }
 
 const (
-	// Unchanged: the values held this run's image already.
+	// Unchanged: the values held this run's image already; for NoWrite, the
+	// registry did.
 	Unchanged Outcome = "unchanged"
 	// Promoted: the source environment's image was promoted.
 	Promoted Outcome = "promoted"
-	// Built: the image was built, pushed and written.
+	// Built: the image was built, pushed and written (unless NoWrite).
 	Built Outcome = "built"
-	// Imported: the image the Dockerfile names was imported and written.
+	// Imported: the image the Dockerfile names was imported and written
+	// (unless NoWrite).
 	Imported Outcome = "imported"
 )
 
@@ -68,6 +74,9 @@ type Request struct {
 	Environment string
 	// Target is where its image is written in the GitOps repository.
 	Target gitops.Target
+	// NoWrite writes the image nowhere: no Target, no GitOps repository,
+	// and no Promote.
+	NoWrite bool
 	// Repository is its image without a tag, registry/name.
 	Repository string
 	// Tag is this run's image tag.
@@ -180,7 +189,7 @@ type Result struct {
 	// Image is what the values hold now; Shown it as the target writes it.
 	Image gitops.Image
 	Shown string
-	// File is the values file, in the GitOps repository.
+	// File is the values file, in the GitOps repository; "" for NoWrite.
 	File string
 	// How is how the image got there: built, built and signed, promoted
 	// from staging, or unchanged.
@@ -205,10 +214,16 @@ func Run(ctx context.Context, r Request, d Deps) (res Result, err error) {
 	start := now()
 	defer func() { res.Duration = now().Sub(start) }()
 
-	p, file, doc, err := gitops.Open(d.GitOpsDir, r.Target)
-	res.File = file
-	if err != nil {
+	if err := r.checkNoWrite(); err != nil {
 		return res, err
+	}
+	p, file, doc := unwritten, "", (*gitops.Doc)(nil)
+	if !r.NoWrite {
+		p, file, doc, err = gitops.Open(d.GitOpsDir, r.Target)
+		res.File = file
+		if err != nil {
+			return res, err
+		}
 	}
 	img := gitops.Image{Tag: r.Tag, Repository: r.Repository}
 	res.Image, res.Shown = img, img.Shown(p)
@@ -242,19 +257,29 @@ func Run(ctx context.Context, r Request, d Deps) (res Result, err error) {
 		fmt.Fprintln(out, "ℹ️", reason)
 	}
 
-	same, err := gitops.Holds(doc, p, img)
+	same, err := holds(ctx, r, d, file, doc, p, img)
 	if err != nil {
-		return res, fmt.Errorf("%s: %w", file, err)
+		return res, err
 	}
 	if same {
 		res.Outcome, res.How = Unchanged, "unchanged, the tag is already set"
-		fmt.Fprintf(out, "✅ %s already holds %s\n", file, res.Shown)
+		where := file
+		if r.NoWrite {
+			res.How, where = "unchanged, the registry holds it already", "The registry"
+		}
+		fmt.Fprintf(out, "✅ %s already holds %s\n", where, res.Shown)
 		return res, nil
 	}
 
-	if r.Preflighted {
+	switch {
+	case r.Preflighted:
 		fmt.Fprintln(out, "✅ Preflight: checked by the plan")
-	} else {
+	case r.NoWrite:
+		if err := d.Registry.CheckPush(ctx, r.Repository); err != nil {
+			return res, fmt.Errorf("preflight: %w", err)
+		}
+		fmt.Fprintln(out, "✅ Preflight: the registry takes pushes")
+	default:
 		if err := errors.Join(d.Registry.CheckPush(ctx, r.Repository), d.Git.CanPush(ctx)); err != nil {
 			return res, fmt.Errorf("preflight: %w", err)
 		}
@@ -408,6 +433,15 @@ func promotable(ctx context.Context, r Request, d Deps) (*gitops.Image, string) 
 	return &from, dec.Reason
 }
 
+// checkNoWrite refuses a NoWrite request that promotes: nothing of it is
+// written to promote from.
+func (r Request) checkNoWrite() error {
+	if r.NoWrite && r.Promote != nil {
+		return fmt.Errorf("%s writes nothing, so it promotes from nowhere", r.Service)
+	}
+	return nil
+}
+
 // instead is what a delivery that doesn't promote does: imports, or
 // builds.
 func (r Request) instead() string {
@@ -417,8 +451,45 @@ func (r Request) instead() string {
 	return "building"
 }
 
-// land writes img into the values file, then commits and pushes it.
+// unwritten is how the image of a service that writes nothing is shown:
+// its whole reference, with its digest.
+var unwritten = gitops.Paths{Ref: gitops.Path{"ref"}, Digest: gitops.Path{"digest"}}
+
+// holds says img is there already: in the values file (file, doc, at p),
+// or, for NoWrite, in the registry, signed when signing is on: a run that
+// pushed it and failed to sign it delivers it again.
+func holds(ctx context.Context, r Request, d Deps, file string, doc *gitops.Doc, p gitops.Paths, img gitops.Image) (bool, error) {
+	if r.NoWrite {
+		held, err := d.Registry.Exists(ctx, img.Ref())
+		if err != nil {
+			return false, fmt.Errorf("asking the registry for %s: %w", img.Ref(), err)
+		}
+		if !held || off(d.Verifier) {
+			return held, nil
+		}
+		digest, err := d.Registry.Digest(ctx, img.Ref())
+		if err != nil {
+			return false, fmt.Errorf("asking the registry for %s: %w", img.Ref(), err)
+		}
+		ref, err := sign.ByDigest(img.Ref(), digest)
+		if err != nil {
+			return false, err
+		}
+		return d.Verifier.Verify(ctx, ref) == nil, nil
+	}
+	held, err := gitops.Holds(doc, p, img)
+	if err != nil {
+		return false, fmt.Errorf("%s: %w", file, err)
+	}
+	return held, nil
+}
+
+// land writes img into the values file, then commits and pushes it; for
+// NoWrite, nothing.
 func land(ctx context.Context, r Request, d Deps, file string, doc *gitops.Doc, p gitops.Paths, img gitops.Image) error {
+	if r.NoWrite {
+		return nil
+	}
 	if err := gitops.Write(doc, p, img); err != nil {
 		return fmt.Errorf("%s: %w", file, err)
 	}

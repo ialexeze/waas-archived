@@ -4,6 +4,6 @@
 version: 2
 updates:
   - package-ecosystem: docker
-    directories: ["/keycloak", "/otel-collector"]
+    directories: ["/keycloak", "/otel-collector", "/waas-ui"]
     target-branch: intake
     schedule: { interval: weekly }

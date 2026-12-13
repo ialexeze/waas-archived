@@ -92,6 +92,7 @@ type serviceFields struct {
 	Build        *buildSchema   `yaml:"build"`
 	Image        bool           `yaml:"image"`
 	Verify       *verifySchema  `yaml:"verify"`
+	Write        *bool          `yaml:"write"`
 	ServiceType  string         `yaml:"service_type"`
 	Promote      *promoteSchema `yaml:"promote"`
 	Tests        []testSchema   `yaml:"tests"`
