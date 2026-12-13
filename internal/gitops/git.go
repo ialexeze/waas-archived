@@ -139,7 +139,7 @@ func Checkout(ctx context.Context, s Source) (Git, func(), error) {
 		return Git{Dir: s.Dir, Author: s.Author}, func() {}, nil
 	}
 	if s.Repo == "" {
-		return Git{}, nil, errors.New("the GitOps repository: give --gitops-repo to clone, or --gitops-dir")
+		return Git{}, nil, errors.New("the GitOps repository: set gitops.repo to clone, or give --gitops-dir")
 	}
 	tmp, err := os.MkdirTemp("", "waas-gitops-")
 	if err != nil {

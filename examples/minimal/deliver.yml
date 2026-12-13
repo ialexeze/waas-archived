@@ -11,8 +11,9 @@ jobs:
       # The GitOps repository: where images are written, the services file,
       # and its waas.yaml, which says where the services file is. A waas.yaml
       # in this repository can say these two instead.
-      gitops_repo: acme/gitops
-      services_from: gitops
+      set: |
+        gitops.repo=acme/gitops
+        services.from=gitops
       # GitHub's registry, signed in to with the job's token.
       registry: ghcr.io
     permissions:

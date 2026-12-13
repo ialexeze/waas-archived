@@ -1,8 +1,6 @@
 package cmdutil
 
 import (
-	"strings"
-
 	"github.com/rollwright/waas/internal/ci"
 	"github.com/rollwright/waas/internal/policy"
 )
@@ -14,23 +12,14 @@ func ReportPolicy(c ci.Context, fs []policy.Finding) error {
 	if len(fs) == 0 {
 		return nil
 	}
-	var b strings.Builder
-	b.WriteString("### Policy\n\n")
 	for _, f := range fs {
-		level, mark := ci.Warning, "⚠️"
+		level := ci.Warning
 		if f.OnViolation == policy.Deny {
-			level, mark = ci.Error, "❌"
+			level = ci.Error
 		}
 		if err := c.Annotate(level, "Policy: "+f.Rule, f.Message); err != nil {
 			return err
 		}
-		b.WriteString("- ")
-		b.WriteString(mark)
-		b.WriteString(" `")
-		b.WriteString(f.Rule)
-		b.WriteString("` ")
-		b.WriteString(f.Message)
-		b.WriteString("\n")
 	}
-	return c.Summary(b.String())
+	return c.Summary(policy.Summary(fs))
 }

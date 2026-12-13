@@ -3,9 +3,9 @@
 // reports to the CI it runs in (package ci): inside GitHub Actions the step's
 // outputs and summary, elsewhere the summary on stderr.
 //
-//	waas validate -f services
-//	waas plan --services-dir services --catalog services --gitops-repo acme/gitops > plan.json
-//	waas deliver --plan plan.json --service api --gitops-repo acme/gitops --result results/api.json
+//	waas validate services
+//	waas plan -o plan.json
+//	waas deliver --plan plan.json --service api --result results/api.json
 //	waas notify --results results
 //
 // A services file is YAML (.yaml, .yml) or JSON (.json), and a path may leave

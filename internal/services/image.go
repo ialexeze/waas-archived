@@ -28,14 +28,6 @@ type Verify struct {
 	Identity, Issuer string
 }
 
-// OrNil is v, or nil when it asks for no check.
-func (v Verify) OrNil() *Verify {
-	if v == (Verify{}) {
-		return nil
-	}
-	return &v
-}
-
 // Verify is e's verify; nil when it has none.
 func (e Entry) Verify() *Verify {
 	o, ok := e.fields().Object("verify", "an object")
@@ -70,8 +62,8 @@ func checkImports(f *File, root object) {
 		if o.Has("project") {
 			o.add("%s: image: true delivers an image as it is: there's no project to build", at)
 		}
-		if b := e.Build(); b.Target != "" || b.Context != "" {
-			o.add("%s: image: true delivers its Dockerfile's one FROM: build takes only dockerfile", at)
+		if b := e.Build(); b.Target != "" || b.Context != "" || len(b.Secrets) > 0 {
+			o.add("%s: image: true delivers its Dockerfile's one FROM: build takes only dockerfile and args", at)
 		}
 		for _, t := range TestsOf(e) {
 			if t.Phase == PreBuild {

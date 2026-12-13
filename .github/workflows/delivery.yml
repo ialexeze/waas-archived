@@ -13,13 +13,8 @@ on:
         required: false
         type: string
         default: ''
-      gitops_repo:
-        description: "The GitOps repository, owner/name or a git URL, over waas.yaml's"
-        required: false
-        type: string
-        default: ''
-      services_from:
-        description: "Where the services file is, over waas.yaml's: gitops (the GitOps repository) or repository (this one)"
+      set:
+        description: "Settings over waas.yaml's, one path=value a line, as waas --set takes them, such as gitops.repo=acme/gitops"
         required: false
         type: string
         default: ''
@@ -81,8 +76,7 @@ jobs:
         uses: rollwright/waas/templates/github/plan@main
         with:
           file: ${{ inputs.file }}
-          gitops_repo: ${{ inputs.gitops_repo }}
-          services_from: ${{ inputs.services_from }}
+          set: ${{ inputs.set }}
           offline: ${{ inputs.offline }}
 
   deliver:
@@ -113,7 +107,7 @@ jobs:
         with:
           service: ${{ matrix.service.name }}
           file: ${{ inputs.file }}
-          gitops_repo: ${{ inputs.gitops_repo }}
+          set: ${{ inputs.set }}
           jig_version: ${{ inputs.jig_version }}
 
   # One notice for the run, from every service's result: sent when a delivery
@@ -128,3 +122,4 @@ jobs:
         with:
           webhook_url: ${{ secrets.SLACK_WEBHOOK_URL }}
           status: ${{ needs.deliver.result }}
+          set: ${{ inputs.set }}

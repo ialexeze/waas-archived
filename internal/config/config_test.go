@@ -6,24 +6,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-
-	"github.com/spf13/pflag"
 )
-
-// flags are some of plan's and deliver's flags, as they declare them.
-func flags() *pflag.FlagSet {
-	fs := pflag.NewFlagSet("t", pflag.ContinueOnError)
-	fs.String("gitops-repo", "", "")
-	fs.String("git-ref", "main", "")
-	fs.String("registry", "", "")
-	fs.String("services-dir", "", "")
-	fs.String("gitops-dashboard", "", "")
-	fs.String("waas-url", "", "")
-	fs.Bool("promote", true, "")
-	fs.StringSlice("nuget-source", nil, "")
-	fs.Int("attempts", 3, "")
-	return fs
-}
 
 func write(t *testing.T, dir, name, content string) string {
 	t.Helper()
@@ -34,61 +17,53 @@ func write(t *testing.T, dir, name, content string) string {
 	return p
 }
 
-func value(fs *pflag.FlagSet, name string) string { return fs.Lookup(name).Value.String() }
-
-// A flag given wins; one given empty, or not given, takes the file's; a
-// later layer fills only what is left; then a flag given empty takes its
-// default back.
-func TestApply_Layers(t *testing.T) {
-	fs := flags()
-	if err := fs.Parse([]string{"--registry", "flag.example/r", "--services-dir", "", "--git-ref", ""}); err != nil {
+// --set wins, then the repository's waas.yaml, then the GitOps
+// repository's, then the defaults; objects merge field by field.
+func TestLayers_Merged(t *testing.T) {
+	set, err := Set([]string{"registry=set.example/r", "gitops.attempts=7"})
+	if err != nil {
 		t.Fatal(err)
 	}
 	f := false
 	local := &Config{Registry: "local.example/r", Services: &Services{Dir: "services"}, Deliver: &Deliver{Promote: &f}}
-	gitops := &Config{Registry: "gitops.example/r", Services: &Services{Dir: "other"},
+	gitops := &Config{Registry: "gitops.example/r", Services: &Services{Dir: "other", Catalog: "catalog"},
 		Deliver: &Deliver{Promote: &[]bool{true}[0], Packages: &Packages{NuGetSources: []string{"a", "b"}}},
-		GitOps:  &GitOps{Attempts: 5},
-		Dashboards: &Dashboards{GitOps: &Dashboard{URL: "https://cd.example/{app}"},
-			Deliveries: &Deliveries{WaaS: &WaaSDeliveries{URL: "https://waas.example"}}}}
-	if err := local.Apply(fs); err != nil {
-		t.Fatal(err)
+		GitOps:  &GitOps{Attempts: 5}}
+	c := Layers{Set: set, Local: local, GitOps: gitops}.Merged()
+	if c.Registry != "set.example/r" || c.GitOps.Attempts != 7 || c.GitOps.Ref != "main" || c.Services.Dir != "services" ||
+		c.Services.Catalog != "catalog" || *c.Deliver.Promote || !reflect.DeepEqual(c.Deliver.Packages.NuGetSources, []string{"a", "b"}) ||
+		*c.Deliver.Packages.GitHub || c.Services.From != "repository" || c.GitOps.Author.Name != "waas" {
+		t.Errorf("merged %+v", c)
 	}
-	if err := Defaults(fs); err != nil {
-		t.Fatal(err)
+	if local.Services.Catalog != "" || gitops.GitOps.Ref != "" {
+		t.Error("merging changed a layer")
 	}
-	if err := gitops.Apply(fs); err != nil {
-		t.Fatal(err)
-	}
-	for name, want := range map[string]string{
-		"registry":         "flag.example/r",
-		"services-dir":     "services",
-		"git-ref":          "main",
-		"promote":          "false",
-		"gitops-dashboard": "https://cd.example/{app}",
-		"waas-url":         "https://waas.example",
-		"nuget-source":     "[a,b]",
-		"attempts":         "5",
-	} {
-		if got := value(fs, name); got != want {
-			t.Errorf("%s = %q, want %q", name, got, want)
-		}
+	if c := (Layers{}).Merged(); !*c.Repository.Monorepo || !*c.Deliver.Signing.SBOM || *c.Notify.Always {
+		t.Errorf("defaults %+v", c)
 	}
 }
 
-// A flag the command doesn't have is left out; a nil config sets nothing.
-func TestApply_OnlyTheCommandsFlags(t *testing.T) {
-	fs := flags()
-	c := &Config{Notify: &Notify{Mention: "@here"}, Registry: "r.example/x"}
-	if err := c.Apply(fs); err != nil {
+// --set takes a field's dotted path and a YAML value, the last given
+// winning; an unknown path or a value of the wrong kind is refused.
+func TestSet(t *testing.T) {
+	c, err := Set([]string{"deliver.signing.key=gcpkms://k", "gitlab.include=[a, b]", "notify.always=true",
+		"dashboards.gitops.url=https://cd.example/{app}", "registry=first", "registry=last"})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if value(fs, "registry") != "r.example/x" {
-		t.Error("registry not filled")
+	if c.Deliver.Signing.Key != "gcpkms://k" || !reflect.DeepEqual(c.GitLab.Include, []string{"a", "b"}) ||
+		!*c.Notify.Always || c.Dashboards.GitOps.URL != "https://cd.example/{app}" || c.Registry != "last" {
+		t.Errorf("set %+v", c)
 	}
-	var none *Config
-	if err := none.Apply(fs); err != nil {
-		t.Error(err)
+	if c, err := Set(nil); c != nil || err != nil {
+		t.Errorf("no --set: %v, %v", c, err)
+	}
+	_, err = Set([]string{"deliver.sign.key=x", "gitops.attempts=many", "registry", "a..b=1", "dashboards.gitops.url=nope"})
+	for _, want := range []string{`deliver.sign.key: unknown field "sign"`, "gitops.attempts: expected", `"registry": path=value`,
+		`"a..b": a path's names`, `dashboards.gitops.url: "nope" is not an http or https address`} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("err = %v, want it to mention %q", err, want)
+		}
 	}
 }
 
@@ -172,46 +147,6 @@ func TestFromGitOps(t *testing.T) {
 	}
 }
 
-// The repository, the plan's file and GitLab's pipeline fill their flags;
-// a list sets its flag once per value.
-func TestApply_RepositoryPlanGitLab(t *testing.T) {
-	fs := pflag.NewFlagSet("t", pflag.ContinueOnError)
-	fs.String("repository", "", "")
-	fs.Bool("monorepo", true, "")
-	fs.String("service", "", "")
-	fs.String("output", "", "")
-	fs.String("gitlab-pipeline", "", "")
-	fs.StringArray("gitlab-include", nil, "")
-	f := false
-	c := &Config{Repository: &Repository{Name: "shop", Monorepo: &f, Service: "api"}, Plan: "plan.json",
-		GitLab: &GitLab{Pipeline: "waas-deliveries.yml", Include: []string{"https://a/deliver.yml", `{"project": "acme/ci", "file": "d.yml"}`}}}
-	if err := c.Apply(fs); err != nil {
-		t.Fatal(err)
-	}
-	for name, want := range map[string]string{
-		"repository": "shop", "monorepo": "false", "service": "api", "output": "plan.json", "gitlab-pipeline": "waas-deliveries.yml",
-	} {
-		if got := value(fs, name); got != want {
-			t.Errorf("%s = %q, want %q", name, got, want)
-		}
-	}
-	if got, _ := fs.GetStringArray("gitlab-include"); !reflect.DeepEqual(got, c.GitLab.Include) {
-		t.Errorf("gitlab-include = %q", got)
-	}
-
-	// deliver doesn't take the repository: its --service is the planned
-	// service's, and repository.service leaves it be.
-	deliver := pflag.NewFlagSet("deliver", pflag.ContinueOnError)
-	deliver.String("service", "", "")
-	deliver.String("plan", "", "")
-	if err := c.Apply(deliver); err != nil {
-		t.Fatal(err)
-	}
-	if value(deliver, "service") != "" || value(deliver, "plan") != "plan.json" {
-		t.Errorf("deliver: service %q, plan %q", value(deliver, "service"), value(deliver, "plan"))
-	}
-}
-
 // -f names the file, or a directory holding one; without it, the working
 // directory's, when there is one.
 func TestLocal(t *testing.T) {
@@ -236,27 +171,16 @@ func TestLocal(t *testing.T) {
 	}
 }
 
-// deliver.signing fills plan's and deliver's signing flags; what can't sign
-// is refused when the file is read.
+// deliver.signing loads as it is; what can't sign is refused when the
+// file is read.
 func TestSigning(t *testing.T) {
 	dir := t.TempDir()
 	c, err := Load(write(t, dir, "waas.yaml", "deliver:\n  signing:\n    keyless: { enabled: true, identity: '^https://github.com/acme/' }\n    sbom: false\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	fs := pflag.NewFlagSet("t", pflag.ContinueOnError)
-	fs.String("signing-key", "", "")
-	fs.Bool("signing-keyless", false, "")
-	fs.String("signing-identity", "", "")
-	fs.String("signing-issuer", "", "")
-	fs.Bool("sbom", true, "")
-	if err := c.Apply(fs); err != nil {
-		t.Fatal(err)
-	}
-	for flag, want := range map[string]string{"signing-keyless": "true", "signing-identity": "^https://github.com/acme/", "sbom": "false", "signing-key": ""} {
-		if got := value(fs, flag); got != want {
-			t.Errorf("--%s = %q, want %q", flag, got, want)
-		}
+	if s := c.Deliver.Signing; !*s.Keyless.Enabled || s.Keyless.Identity != "^https://github.com/acme/" || *s.SBOM || s.Key != "" {
+		t.Errorf("signing %+v", s)
 	}
 
 	for content, want := range map[string]string{

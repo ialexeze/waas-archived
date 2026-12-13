@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/rollwright/waas/internal/ci"
+	"github.com/rollwright/waas/internal/config"
 	"github.com/rollwright/waas/internal/dashboard"
 	"github.com/rollwright/waas/internal/env"
 )
@@ -20,6 +21,19 @@ type Settings struct {
 	// Key is the endpoint's key; "" sends the CI's OIDC token (IDToken
 	// where the CI can't be asked for one).
 	Key, IDToken string
+}
+
+// From is where waas.yaml's dashboards.deliveries records deliveries;
+// nowhere when d doesn't say.
+func From(d *config.Dashboards) Settings {
+	if d == nil || d.Deliveries == nil {
+		return Settings{}
+	}
+	if w := d.Deliveries.WaaS; w != nil {
+		return Settings{WaaSURL: w.URL}
+	}
+	c := d.Deliveries.Custom
+	return Settings{CustomURL: c.URL, Name: c.Name, ServiceLink: c.ServiceLink}
 }
 
 // WithSecrets is s signing in with $WAAS_API_KEY or $WAAS_API_ID_TOKEN.

@@ -1,6 +1,6 @@
 # The services file
 
-A services file lists what repositories deliver. It lives in the GitOps repository (or a service repository, with `--services-from repository`), either as a repository's own file, named as the repository, or as entries in a shared catalog many repositories use. It is YAML or JSON, by its extension. Where a path is asked for, the extension may be left off: `services` reads whichever of `services.yaml`, `services.yml` and `services.json` exists, and it is an error for more than one to.
+A services file lists what repositories deliver. It lives in the GitOps repository (or a service repository, with `services.from: repository` in `waas.yaml`), either as a repository's own file, named as the repository, or as entries in a shared catalog many repositories use. It is YAML or JSON, by its extension. Where a path is asked for, the extension may be left off: `services` reads whichever of `services.yaml`, `services.yml` and `services.json` exists, and it is an error for more than one to.
 
 ```yaml
 metadata:
@@ -98,6 +98,8 @@ One entry per service:
 | `build.dockerfile` | `Dockerfile` | the Dockerfile |
 | `build.target` | the last stage | the Dockerfile stage |
 | `build.context` | the root | the build context |
+| `build.args` | | build arguments, `KEY: value`, over the project type's (`NX_PROJECT`); a service's merge over its repository's by key |
+| `build.secrets` | | build secrets, each `{ id, env }` (an environment variable) or `{ id, src }` (a file, from the repository's root), for the Dockerfile's `RUN --mount=type=secret,id=…`; never in the image's history. A service's replace its repository's |
 | `image` | `false` | `true`: deliver the image its Dockerfile names, instead of building ([Importing an image](#importing-an-image)) |
 | `verify` | none | with `image`: how the image's own signature is checked before it's imported |
 | `write` | `true` | `false`: push and sign the image only, and write it nowhere ([Writing nothing](#writing-nothing)) |
@@ -248,7 +250,7 @@ promote: { from: staging, service: api-v2 } # from a service of another name the
 # unset: the environment before this one, the same service
 ```
 
-`from` is an environment, not a domain: two environments can share a domain. It promotes the environments after it in `metadata.environments`' order; `from` itself, and those before it, build. `service` is for a source of another name, such as a renamed service. A service with `write: false` is never promoted ([Writing nothing](#writing-nothing)). `deliver --promote=false` (the workflow's `promote` input) turns promotion off for every service.
+`from` is an environment, not a domain: two environments can share a domain. It promotes the environments after it in `metadata.environments`' order; `from` itself, and those before it, build. `service` is for a source of another name, such as a renamed service. A service with `write: false` is never promoted ([Writing nothing](#writing-nothing)). `waas.yaml`'s `deliver.promote: false` turns promotion off for every service.
 
 ## Signing
 
@@ -307,7 +309,7 @@ policy:
 | `ignore_unfixed` | skip vulnerabilities without a fixed version |
 | `ignore_files.<service>` | a [`.trivyignore`](https://trivy.dev/latest/docs/configuration/filtering/) for the service, a path in the GitOps repository |
 
-A service's ignore file lives in the GitOps repository, where the platform reviews it (a `CODEOWNERS` entry for its directory), never in the service's repository: Trivy is always given one, an empty file when the service has none, so a repository's own `.trivyignore` is never read. The finding names the vulnerabilities, the most severe first, with the version that fixes each. `WAAS_TRIVY_CACHE` keeps Trivy's database between runs.
+A service's ignore file lives in the GitOps repository, where the platform reviews it (a `CODEOWNERS` entry for its directory), never in the service's repository: Trivy is always given one, an empty file when the service has none, so a repository's own `.trivyignore` is never read. The finding counts the vulnerabilities by severity, and the run's summary lists them in a table, the most severe first: each with its package, the version installed, the version that fixes it, and a link to its advisory. `WAAS_TRIVY_CACHE` keeps Trivy's database between runs.
 
 **`signing`** is that every image delivered is signed, as `waas.yaml`'s `deliver.signing` says ([Signing](waas-file.md#signing)). Signing is `waas.yaml`'s, and a repository's own `waas.yaml` wins over the GitOps repository's, so without this rule a repository could leave signing out. `sbom: true` requires each image's SBOM attestation too.
 

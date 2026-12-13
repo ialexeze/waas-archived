@@ -111,9 +111,19 @@ type verifySchema struct {
 }
 
 type buildSchema struct {
-	Dockerfile string `yaml:"dockerfile"`
-	Target     string `yaml:"target"`
-	Context    string `yaml:"context"`
+	Dockerfile string            `yaml:"dockerfile"`
+	Target     string            `yaml:"target"`
+	Context    string            `yaml:"context"`
+	Args       map[string]string `yaml:"args"`
+	Secrets    []secretSchema    `yaml:"secrets"`
+}
+
+// secretSchema is a build secret: its id, from an environment variable or
+// a file.
+type secretSchema struct {
+	ID  string `yaml:"id"`
+	Env string `yaml:"env"`
+	Src string `yaml:"src"`
 }
 
 // promoteSchema is false, or where the image is promoted from: checked

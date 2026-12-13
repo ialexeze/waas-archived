@@ -55,7 +55,7 @@ const (
 	// a push is a merged merge request's; unset, its message is read.
 	GitLabToken = "WAAS_GITLAB_TOKEN"
 	// GitLabInclude is the file a GitLab child pipeline includes when
-	// neither --gitlab-include nor waas.yaml names one: the GitLab
+	// waas.yaml's gitlab.include names none: the GitLab
 	// template's own deliver.yml.
 	GitLabInclude = "WAAS_GITLAB_INCLUDE"
 	// TrivyCache is Trivy's cache directory, its vulnerability database,

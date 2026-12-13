@@ -122,6 +122,8 @@ type Finding struct {
 	Rule        string      `json:"rule"`
 	OnViolation OnViolation `json:"on_violation"`
 	Message     string      `json:"message"`
+	// Vulnerabilities are what an image scan found, the most severe first.
+	Vulnerabilities []Vulnerability `json:"vulnerabilities,omitempty"`
 }
 
 // Denied says a finding denies the run.

@@ -19,7 +19,7 @@ const (
 func dirOf(from, base, dir string) (string, error) {
 	if filepath.IsAbs(dir) {
 		if from == FromGitOps {
-			return "", fmt.Errorf("--services-dir %s: a directory in the GitOps repository, relative to its root", dir)
+			return "", fmt.Errorf("services.dir %s: a directory in the GitOps repository, relative to its root", dir)
 		}
 		return dir, nil
 	}

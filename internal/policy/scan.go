@@ -73,19 +73,19 @@ func (p *Policy) ScanFor(service, environment string, today time.Time) *Scan {
 
 // Vulnerability is one that a scan found.
 type Vulnerability struct {
-	ID        string
-	Package   string
-	Installed string
+	ID        string `json:"id"`
+	Package   string `json:"package"`
+	Installed string `json:"installed"`
 	// Fixed is the version that fixes it; "" none yet.
-	Fixed    string
-	Severity string
+	Fixed    string `json:"fixed,omitempty"`
+	Severity string `json:"severity"`
+	// URL is its advisory; "" none.
+	URL string `json:"url,omitempty"`
 }
 
-// shown are the vulnerabilities a finding names; the rest are counted.
-const shown = 5
-
 // Findings is the scan's finding for image: none when the scan found
-// nothing, else one naming the most severe.
+// nothing, else one counting them by severity and carrying them, the most
+// severe first.
 func (s *Scan) Findings(image string, vs []Vulnerability) []Finding {
 	if len(vs) == 0 {
 		return nil
@@ -103,23 +103,12 @@ func (s *Scan) Findings(image string, vs []Vulnerability) []Finding {
 			bySeverity = append(bySeverity, fmt.Sprintf("%d %s", n, Severities[i]))
 		}
 	}
-	var named []string
-	for _, v := range vs[:min(len(vs), shown)] {
-		fix := "no fix yet"
-		if v.Fixed != "" {
-			fix = "fixed in " + v.Fixed
-		}
-		named = append(named, fmt.Sprintf("%s (%s %s, %s)", v.ID, v.Package, v.Installed, fix))
-	}
-	if len(vs) > shown {
-		named = append(named, fmt.Sprintf("and %d more", len(vs)-shown))
-	}
-	msg := fmt.Sprintf("%s: %s has %d known %s (%s): %s", s.Service, image, len(vs),
-		plural(len(vs), "vulnerability", "vulnerabilities"), strings.Join(bySeverity, ", "), strings.Join(named, ", "))
+	msg := fmt.Sprintf("%s: %s has %d known %s (%s)", s.Service, image, len(vs),
+		plural(len(vs), "vulnerability", "vulnerabilities"), strings.Join(bySeverity, ", "))
 	if s.ended != "" {
 		msg += " (its exception ended " + s.ended + ")"
 	}
-	return []Finding{{Rule: ImageScan, OnViolation: s.OnViolation, Message: msg}}
+	return []Finding{{Rule: ImageScan, OnViolation: s.OnViolation, Message: msg, Vulnerabilities: vs}}
 }
 
 func plural(n int, one, many string) string {
