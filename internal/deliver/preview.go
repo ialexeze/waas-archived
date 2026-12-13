@@ -164,7 +164,7 @@ func requestFor(p *services.Plan, e services.Entry, o Online) (Request, error) {
 		r.Promote = &Source{Service: from.DeliveryName, Environment: from.Environment, Target: from.GitOps, Repository: registry + "/" + from.DeliveryName}
 	}
 	if e.Imports() {
-		if r.Import, err = ImportFrom(filepath.Join(o.Root, dockerfileOf(e)), nil, e.Verify()); err != nil {
+		if r.Import, err = ImportFrom(filepath.Join(o.Root, dockerfileOf(e)), e.Build().Args, e.Verify()); err != nil {
 			return Request{}, fmt.Errorf("%s: %w", e.Name(), err)
 		}
 		r.Tag = r.Import.Given.Tag

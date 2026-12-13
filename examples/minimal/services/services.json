@@ -2,8 +2,8 @@
   "metadata": {
     "description": "Every repository's services, one entry per service",
     "environments": [
-      { "name": "staging", "branch": "dev", "domain": "shop-staging", "build": { "configuration": "Release" } },
-      { "name": "production", "branch": "main", "domain": "shop", "build": { "configuration": "Release" } }
+      { "name": "staging", "branch": "dev", "domain": "shop-staging" },
+      { "name": "production", "branch": "main", "domain": "shop" }
     ]
   },
   "repositories": {
@@ -21,6 +21,6 @@
   "services": [
     { "repository": "shop-web", "name": "storefront" },
     { "repository": "shop-web", "name": "admin", "environments": ["staging"] },
-    { "repository": "shop-api", "name": "api", "directory": "src/Api" }
+    { "repository": "shop-api", "name": "api", "project": { "run": "dotnet restore src/Api" } }
   ]
 }

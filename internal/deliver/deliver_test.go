@@ -145,7 +145,7 @@ func setup(t *testing.T, stagingTag string) (Request, Deps, *fakes) {
 	r := Request{
 		Service: "api-production", Environment: "production", Target: target,
 		Repository: reg + "/api-production", Tag: tag, Commit: commit,
-		Project: build.Nx{Settings: build.Settings{NxProject: "api"}},
+		Project: nx(),
 		Image:   build.Image{Dockerfile: "Dockerfile", BuildArgs: [][2]string{{"NX_PROJECT", "other"}}},
 		GitRef:  "main", Attempts: 1,
 	}
@@ -295,4 +295,10 @@ func TestSummary(t *testing.T) {
 	if s := Summary(Row{Service: "ui", Environment: "staging"}); strings.Contains(s, "GitOps") || strings.Contains(s, "**") {
 		t.Errorf("nothing written, no links:\n%s", s)
 	}
+}
+
+// nx is the Nx project api.
+func nx() build.Project {
+	p, _ := build.New("nx", build.Settings{Name: "api"})
+	return p
 }

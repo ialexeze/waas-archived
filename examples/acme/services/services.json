@@ -7,7 +7,7 @@
       "\"name\" is what a service delivers as (the <name>-<domain> values key and image)",
       "requires and notes are optional, for the people reading this file: WaaS doesn't act on them. requires lists the platform services an entry needs; their wiring is in the GitOps values and ExternalSecrets",
       "\"repositories\" holds a repository's defaults, merged under each of its entries; an entry's own fields win, and \"project\" merges key by key",
-      "Build options per entry or repository: project {type, version, image, name (the Nx project, defaults to name)}, build {dockerfile, target, context}, service_type, directory, environments, promote (false, or {from, service})"
+      "Build options per entry or repository: project {type, version, image, name (the Nx project, defaults to name), run (instead of the type's commands)}, build {dockerfile, target, context, args, secrets}, service_type, environments, promote (false, or {from, service})"
     ],
     "maintainer": "platform-team",
     "default_environments": [
@@ -18,14 +18,12 @@
       {
         "name": "staging",
         "branch": "dev",
-        "domain": "acme-dev",
-        "build": { "configuration": "Release" }
+        "domain": "acme-dev"
       },
       {
         "name": "production",
         "branch": "main",
-        "domain": "acme-prod",
-        "build": { "configuration": "Production" }
+        "domain": "acme-prod"
       }
     ]
   },
@@ -82,17 +80,17 @@
     {
       "repository": "acme-backend",
       "name": "api",
-      "directory": "Acme.Api"
+      "project": { "run": "dotnet restore Acme.Api" }
     },
     {
       "repository": "acme-backend",
       "name": "jobs",
-      "directory": "Acme.Jobs"
+      "project": { "run": "dotnet restore Acme.Jobs" }
     },
     {
       "repository": "acme-backend",
       "name": "billing",
-      "directory": "Acme.Billing"
+      "project": { "run": "dotnet restore Acme.Billing" }
     },
     {
       "repository": "acme-frontend",
@@ -130,7 +128,6 @@
       "repository": "acme-identity",
       "name": "identity",
       "service_type": "backend",
-      "directory": "Acme.Identity",
       "requires": [
         "postgres",
         "rabbitmq",
@@ -139,7 +136,8 @@
       ],
       "project": {
         "type": "dotnet",
-        "version": "10.0.x"
+        "version": "10.0.x",
+        "run": "dotnet restore Acme.Identity"
       }
     },
     {
@@ -215,10 +213,10 @@
       "repository": "acme-partner-api",
       "name": "partner-api",
       "service_type": "backend",
-      "directory": "Acme.PartnerApi",
       "project": {
         "type": "dotnet",
-        "version": "10.0.x"
+        "version": "10.0.x",
+        "run": "dotnet restore Acme.PartnerApi"
       },
       "notes": "The partners' entry point: api.<domain>/orders, forwarded to orders after identity checks the key"
     },

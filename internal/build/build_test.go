@@ -37,91 +37,64 @@ func touch(t *testing.T, path string) {
 
 func TestNew(t *testing.T) {
 	for typ, want := range map[string]string{"dotnet": DotnetType, ".NET": DotnetType, "nx": NxType, "": NoneType, "none": NoneType, "python": "python"} {
-		p, err := New(typ, Settings{})
+		p, err := New(typ, Settings{Name: "web"})
 		if err != nil || p.Type() != want {
 			t.Errorf("New(%q) = %v, %v; want %s", typ, p, err, want)
 		}
 	}
-	if p, _ := New("java", Settings{}); len(p.BuildArgs()) != 0 {
-		t.Error("a type without a project build has build args")
+	if _, err := New("nx", Settings{}); err == nil {
+		t.Error("nx without its project's name: no error")
+	}
+	if p, _ := New("java", Settings{}); len(p.Commands()) != 0 || p.Toolchain().Image != "" {
+		t.Error("a type without defaults runs something")
 	}
 }
 
-func TestDotnet(t *testing.T) {
+// A type is a default image and default commands.
+func TestDefaults(t *testing.T) {
 	root := t.TempDir()
-	p, _ := New("dotnet", Settings{Root: root, Directory: "Api", Environment: "staging", Configuration: "Release",
-		NuGetSources: []string{"acme"}, PackageToken: "tok"})
-
-	// The project file is not there: the error lists the ones that are.
-	touch(t, filepath.Join(root, "Other", "Other.csproj"))
-	touch(t, filepath.Join(root, "Other", "obj", "Gen.csproj"))
-	if err := p.Prepare(); err == nil || !strings.Contains(err.Error(), "Other/Other.csproj") || strings.Contains(err.Error(), "Gen.csproj") {
-		t.Errorf("missing project: %v", err)
+	p, _ := New("dotnet", Settings{Root: root, Version: "8.0.x", Service: "api-staging"})
+	cmds := p.Commands()
+	if len(cmds) != 1 || line(cmds[0]) != "dotnet restore" || cmds[0].Dir != root || cmds[0].Env["WAAS_SERVICE"] != "api-staging" {
+		t.Errorf("dotnet: %v", cmds)
 	}
-	touch(t, filepath.Join(root, "Api", "Api.csproj"))
-	if err := p.Prepare(); err != nil {
-		t.Fatal(err)
+	if got := p.Toolchain().Image; got != "mcr.microsoft.com/dotnet/sdk:8.0" {
+		t.Errorf("dotnet image %s", got)
 	}
-
-	cmds, _ := p.Commands()
-	if len(cmds) != 1 || line(cmds[0]) != "dotnet restore Api --verbosity quiet" || cmds[0].Dir != root {
-		t.Errorf("commands: %v", cmds)
+	p, _ = New("nx", Settings{Root: root, Name: "web"})
+	if cmds := p.Commands(); len(cmds) != 2 || line(cmds[0]) != "npm ci" || line(cmds[1]) != "npx nx build web" {
+		t.Errorf("nx: %v", cmds)
 	}
-	if got := cmds[0].Env["NuGetPackageSourceCredentials_acme"]; got != "Username=github;Password=tok" {
-		t.Errorf("credentials: %q", got)
-	}
-	want := [][2]string{{"ASPNETCORE_ENVIRONMENT", "staging"}, {"BUILD_CONFIGURATION", "Release"}, {"SERVICE_DIR", "Api"}}
-	if got := p.BuildArgs(); !slices.Equal(got, want) {
-		t.Errorf("build args: %v", got)
-	}
-
-	for _, bad := range []Settings{
-		{Root: root},
-		{Root: root, Directory: "Api", NuGetSources: []string{"acme"}},
-		{Root: root, Directory: "Api", NuGetSources: []string{"a-b"}, PackageToken: "t"},
-	} {
-		if err := (Dotnet{bad}).Prepare(); err == nil {
-			t.Errorf("%+v: no error", bad)
-		}
+	if got := p.Toolchain().Image; got != "node:22" {
+		t.Errorf("nx image %s", got)
 	}
 }
 
-func TestNx(t *testing.T) {
-	root := t.TempDir()
-	p, _ := New("nx", Settings{Root: root, NxProject: "web", Environment: "staging"})
-	if err := p.Prepare(); err != nil {
+// run replaces the type's commands, as a test's run runs: sh -e -c, in
+// the project's image, else the type's, else on the runner.
+func TestScript(t *testing.T) {
+	script := "npm ci --legacy-peer-deps\nnpx nx build web"
+	p, err := New("nx", Settings{Run: script, Image: "mirror/node:24"})
+	if err != nil {
 		t.Fatal(err)
 	}
-	cmds, _ := p.Commands()
-	if len(cmds) != 2 || line(cmds[0]) != "npm install --legacy-peer-deps" || line(cmds[1]) != "npx nx build web --configuration=staging" {
+	if cmds := p.Commands(); len(cmds) != 1 || !slices.Equal(cmds[0].Args, []string{"sh", "-e", "-c", script}) {
 		t.Errorf("commands: %v", cmds)
 	}
-	if err := p.Verify(); err == nil {
-		t.Error("no dist: verified")
+	if p.Toolchain().Image != "mirror/node:24" {
+		t.Errorf("image %s", p.Toolchain().Image)
 	}
-	mkdir(t, filepath.Join(root, "dist", "apps", "api"))
-	if err := p.Verify(); err == nil || !strings.Contains(err.Error(), "apps/web") {
-		t.Errorf("another project's artifacts: %v", err)
+	if p, _ := New("dotnet", Settings{Run: "make"}); p.Toolchain().Image != "mcr.microsoft.com/dotnet/sdk:9.0" {
+		t.Errorf("the type's image: %s", p.Toolchain().Image)
 	}
-	mkdir(t, filepath.Join(root, "dist", "apps", "web"))
-	if err := p.Verify(); err != nil {
-		t.Error(err)
-	}
-	if err := (Nx{Settings{Root: root, NxProject: "all", Environment: "staging"}}).Verify(); err != nil {
-		t.Errorf("all: %v", err)
-	}
-	if got := p.BuildArgs(); !slices.Equal(got, [][2]string{{"NX_PROJECT", "web"}}) {
-		t.Errorf("build args: %v", got)
-	}
-	if err := (Nx{Settings{NxProject: "web"}}).Prepare(); err == nil {
-		t.Error("no environment: no error")
+	if p, _ := New("", Settings{Run: "make"}); p.Toolchain().Image != "" || len(p.Commands()) != 1 {
+		t.Errorf("no type: on the runner, %+v", p)
 	}
 }
 
 func TestRun(t *testing.T) {
 	root := t.TempDir()
-	mkdir(t, filepath.Join(root, "dist", "apps", "web"))
-	p, _ := New("nx", Settings{Root: root, NxProject: "web", Environment: "staging"})
+	p, _ := New("nx", Settings{Root: root, Name: "web"})
 	var ran []string
 	defer command.Fake(func(c command.Command) command.Result {
 		ran = append(ran, line(c))
@@ -132,7 +105,7 @@ func TestRun(t *testing.T) {
 	})()
 	var out strings.Builder
 	err := Run(context.Background(), p, &out)
-	if !strings.HasPrefix(out.String(), "▶ build (in node:22): npm install --legacy-peer-deps\n") {
+	if !strings.HasPrefix(out.String(), "▶ build (in node:22): npm ci\n") {
 		t.Errorf("each command announced:\n%s", out.String())
 	}
 	var failed *Failed
@@ -146,8 +119,7 @@ func TestRun(t *testing.T) {
 
 func TestImageCommands(t *testing.T) {
 	i := Image{Ref: "reg/p/web:b-1", Dockerfile: "Dockerfile", Target: "api",
-		BuildArgs: [][2]string{{"NX_PROJECT", "web"}}, Secrets: []string{"id=github_token,env=TOKEN"}}
-	i = i.WithBuildArgs([][2]string{{"NX_PROJECT", "site"}, {"EXTRA", "1"}})
+		BuildArgs: [][2]string{{"NX_PROJECT", "site"}, {"EXTRA", "1"}}, Secrets: []string{"id=github_token,env=TOKEN"}}
 
 	got := i.Commands(true)
 	if len(got) != 1 || line(got[0]) != "docker buildx build --push --progress=plain -t reg/p/web:b-1 -f Dockerfile --target api --build-arg NX_PROJECT=site --build-arg EXTRA=1 --secret id=github_token,env=TOKEN ." {
@@ -213,18 +185,5 @@ func TestImageBuild(t *testing.T) {
 		if ok, err := (registry.Remote{Insecure: true}).Exists(ctx, ref); err != nil || !ok {
 			t.Errorf("buildx %t: pushed? %v, %v", buildx, ok, err)
 		}
-	}
-}
-
-func TestGitHubPackages(t *testing.T) {
-	t.Setenv("WAAS_PACKAGE_TOKEN", "")
-	if _, err := GitHubPackages("dev"); err == nil {
-		t.Error("no token: no error")
-	}
-	t.Setenv("WAAS_PACKAGE_TOKEN", "tok")
-	t.Setenv(NuGetAuth, "")
-	got, err := GitHubPackages("dev")
-	if err != nil || len(got) != 2 || got[1] != "id=nuget_auth,env=NUGET_AUTH" || os.Getenv(NuGetAuth) != "Username=dev;Password=tok" {
-		t.Errorf("%v, %v, %q", got, err, os.Getenv(NuGetAuth))
 	}
 }

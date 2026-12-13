@@ -20,7 +20,7 @@ func TestCommandFor(t *testing.T) {
 	o := Options{Root: root, Service: "api", Image: "reg/api:1", Jig: "/bin/jig"}
 
 	run := CommandFor(services.Test{Name: "unit", Run: "go test ./...", Phase: services.PreBuild, Directory: "src"}, o)
-	if want := []string{"sh", "-c", "go test ./..."}; !reflect.DeepEqual(run.Args, want) {
+	if want := []string{"sh", "-e", "-c", "go test ./..."}; !reflect.DeepEqual(run.Args, want) {
 		t.Errorf("run args = %v", run.Args)
 	}
 	if run.Dir != filepath.Join(root, "src") {

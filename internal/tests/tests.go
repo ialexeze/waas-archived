@@ -85,7 +85,7 @@ func CommandFor(t services.Test, o Options) Command {
 		c.Env = append(c.Env, "WAAS_IMAGE="+o.Image)
 	}
 	if t.Run != "" {
-		c.Args = []string{"sh", "-c", t.Run}
+		c.Args = []string{"sh", "-e", "-c", t.Run}
 		return c
 	}
 	jig := o.Jig

@@ -87,7 +87,7 @@ type Request struct {
 	Promote *Source
 	// Tests are the service's tests, every phase.
 	Tests []services.Test
-	// Project is the project build; build.None for none.
+	// Project is the project build; the zero Project builds nothing.
 	Project build.Project
 	// Image is the image build: its Dockerfile, target, the build
 	// arguments the caller adds (over the project's) and secrets.
@@ -303,9 +303,6 @@ func Run(ctx context.Context, r Request, d Deps) (res Result, err error) {
 
 	im := r.Image
 	im.Ref = img.Ref()
-	added := im.BuildArgs
-	im.BuildArgs = nil
-	im = im.WithBuildArgs(r.Project.BuildArgs()).WithBuildArgs(added)
 	post := tests.Of(r.Tests, services.PostBuild)
 	im.Load = len(post) > 0 || r.Scan != nil
 	if err := d.Builder.Image(ctx, im, out); err != nil {

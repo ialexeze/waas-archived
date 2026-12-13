@@ -93,22 +93,12 @@ func (i Image) Push(ctx context.Context, out io.Writer) error {
 	return runLogged(ctx, i.pushCommand(), out)
 }
 
-// WithBuildArgs is i with args set over its build arguments: a key there
-// already takes the new value.
-func (i Image) WithBuildArgs(args [][2]string) Image {
-	i.BuildArgs = withArgs(i.BuildArgs, args)
-	return i
-}
-
 // Docker builds on this machine: the project's commands, then the image
 // with buildx where it is installed, else docker build.
 type Docker struct{}
 
-// Project builds p; a type without a project build does nothing.
+// Project builds p; a project without commands does nothing.
 func (Docker) Project(ctx context.Context, p Project, out io.Writer) error {
-	if _, none := p.(None); none {
-		return nil
-	}
 	return Run(ctx, p, out)
 }
 

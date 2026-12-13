@@ -64,8 +64,6 @@ const (
 	// Merged, true or false, says whether a push is a merged pull or merge
 	// request's, instead of asking the CI.
 	Merged = "WAAS_MERGED"
-	// PackageToken is the credential for private NuGet sources.
-	PackageToken = "WAAS_PACKAGE_TOKEN"
 	// APIKey is the key of the endpoint deliveries are recorded to
 	// (waas.yaml's dashboards.deliveries); unset, the CI's OIDC token is
 	// sent.

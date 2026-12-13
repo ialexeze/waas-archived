@@ -73,7 +73,6 @@ func planSummary(branch string, p *services.Plan) string {
 		{"Environment", p.Name},
 		{"Delivers on", p.Trigger},
 		{"Domain", "`" + p.Domain + "`"},
-		{"Build configuration", p.BuildConfiguration},
 		{cmdutil.Count(len(p.Services), "service"), strings.Join(names, ", ")},
 		{"Promotes from", promote},
 		{"Images", signing},

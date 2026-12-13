@@ -67,8 +67,8 @@ func TestRequest(t *testing.T) {
 	if !reflect.DeepEqual(r.Image.BuildArgs, [][2]string{{"A", "1"}}) || !reflect.DeepEqual(r.Image.Secrets, []string{"id=npm,env=NPM_TOKEN"}) {
 		t.Errorf("build args %v, secrets %v", r.Image.BuildArgs, r.Image.Secrets)
 	}
-	if b := r.Project.BuildArgs(); len(b) != 1 || b[0] != [2]string{"NX_PROJECT", "web"} {
-		t.Errorf("nx project %v", b)
+	if c := r.Project.Commands(); len(c) != 2 || c[1].Args[3] != "web" {
+		t.Errorf("nx project %v", c)
 	}
 	if p := r.Promote; p == nil || p.Service != "web-shop-staging" || p.Environment != "staging" || p.Target.Path != "environment/staging" {
 		t.Errorf("promote %+v", p)

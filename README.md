@@ -78,7 +78,7 @@ repositories:
 services:
   - repository: shop-api
     name: api
-    directory: src/Api
+    project: { run: dotnet restore src/Api }   # instead of the type's dotnet restore at the root
 ```
 
 Push to `shop-api`'s `dev` branch, and `api` is built and its tag written to `api-shop-staging` in the GitOps repository. Merge a pull request into `main`, and production takes the image staging built from the same code rather than building again. To add a service, add an entry; to change how every service delivers, change the file once. [The services file reference](docs/reference/services-file.md) has every field.

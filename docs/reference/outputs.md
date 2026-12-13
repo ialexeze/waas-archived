@@ -13,7 +13,7 @@ The plan is printed as JSON on stdout: its environment, and each service with wh
 | `matrix` | the services that change, as a JSON list: a job matrix |
 | `environment` | where the push delivers; empty when nowhere |
 | `trigger` | why it delivers or doesn't: the environment's `deliver_on`, and whether this push meets it |
-| `domain`, `config` | the environment's domain and build configuration |
+| `domain` | the environment's domain |
 | `promote_from_environment`, `promote_from_domain` | the environment before, which services promote from unless their `promote` says otherwise; empty when none |
 | `monorepo`, `service` | whether the repository delivers several services; the polyrepo's service |
 | `all-services`, `<environment>-services` | every service the file gives the repository, as a JSON list; those of one environment |

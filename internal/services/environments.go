@@ -9,8 +9,8 @@ import (
 //
 //	"metadata": {
 //	  "environments": [
-//	    { "name": "staging",    "branch": "dev",  "domain": "shop-dev", "build": { "configuration": "Release" } },
-//	    { "name": "production", "branch": "main", "domain": "shop",     "build": { "configuration": "Release" } }
+//	    { "name": "staging",    "branch": "dev",  "domain": "shop-dev" },
+//	    { "name": "production", "branch": "main", "domain": "shop" }
 //	  ]
 //	}
 //
@@ -24,9 +24,6 @@ type Environment struct {
 	Branch string `json:"branch,omitempty"`
 	// Domain completes a service's values key, <name>-<domain>.
 	Domain string `json:"domain,omitempty"`
-	// BuildConfiguration is build.configuration, the build configuration
-	// (e.g. .NET's Release).
-	BuildConfiguration string `json:"build_configuration,omitempty"`
 	// DeliverOn is which pushes to Branch deliver. Unset in the file,
 	// metadata.deliver_on, else DefaultDeliverOn.
 	DeliverOn *DeliverOn `json:"deliver_on,omitempty"`
@@ -45,9 +42,6 @@ func parseEnvironments(md object) Environments {
 	for _, o := range md.Objects("environments", "a list", "an object") {
 		e := Environment{Name: o.Text("name"), Branch: o.Text("branch"), Domain: o.Text("domain"),
 			DeliverOn: parseDeliverOn(o, "deliver_on")}
-		if b, ok := o.Object("build", "an object: {configuration: …}"); ok {
-			e.BuildConfiguration = b.Text("configuration")
-		}
 		e.Values = parseValues(o, "values")
 		switch {
 		case e.Name == "":
@@ -148,8 +142,8 @@ func (f *File) EnvironmentsFor(repo string) Environments {
 // declares none, or that has no file: dev delivers to staging and main to
 // production, each environment's name its domain, built as Release.
 var DefaultRoutes = Environments{
-	{Name: "staging", Branch: "dev", Domain: "staging", BuildConfiguration: "Release"},
-	{Name: "production", Branch: "main", Domain: "production", BuildConfiguration: "Release"},
+	{Name: "staging", Branch: "dev", Domain: "staging"},
+	{Name: "production", Branch: "main", Domain: "production"},
 }
 
 // defaultRoutes is a copy of DefaultRoutes, for a caller to keep.

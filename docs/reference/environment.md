@@ -28,7 +28,6 @@ Signing in to the registry is the caller's, before `waas` runs: `waas` uses Dock
 | `WAAS_GITHUB_TOKEN` | GitHub's API: whether a push merged a pull request, and comparing commits for promotion |
 | `WAAS_GITLAB_TOKEN` | GitLab's API: whether a push merged a merge request |
 | `WAAS_MERGED` | `true` or `false`: whether the push is a merged request's, instead of asking |
-| `WAAS_PACKAGE_TOKEN` | GitHub Packages, with `waas.yaml`'s `deliver.packages.github` |
 | `SIGSTORE_ID_TOKEN` | keyless signing's identity outside GitHub Actions |
 | `WAAS_TRIVY_CACHE` | Trivy's cache directory, for the policy's `image_scan` and the SBOM: its vulnerability database, kept between runs |
 
@@ -65,7 +64,7 @@ The recorded delivery's link goes in the run's summary and its notice: the WaaS 
 
 ## GitHub workflow inputs
 
-The inputs of [`.github/workflows/delivery.yml`](../../.github/workflows/delivery.yml). Its secrets come with `secrets: inherit`: those above, and `REGISTRY_PASSWORD`. What WaaS does is [`waas.yaml`](waas-file.md)'s: the repository's and the GitOps repository's. `set` gives a setting over the files, for a workflow many repositories share. A build reading GitHub Packages gets the job's token: grant `packages: read`.
+The inputs of [`.github/workflows/delivery.yml`](../../.github/workflows/delivery.yml). Its secrets come with `secrets: inherit`: those above, and `REGISTRY_PASSWORD`. What WaaS does is [`waas.yaml`](waas-file.md)'s: the repository's and the GitOps repository's. `set` gives a setting over the files, for a workflow many repositories share.
 
 | Input | Default | What it is |
 |---|---|---|

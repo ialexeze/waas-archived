@@ -52,9 +52,6 @@ The GitOps repository's file can't set what is needed to read it, or what is rea
 | `registry` | `$ARTIFACT_REGISTRY` | where images go, registry/path |
 | `deliver.promote` | `true` | `false` always builds, never promotes |
 | `deliver.compare` | `github` in GitHub Actions, else `git` | how commits are compared for promotion |
-| `deliver.packages.github` | `false` | builds read GitHub Packages with `$WAAS_PACKAGE_TOKEN` |
-| `deliver.packages.nuget_sources` | | the `nuget.config` sources given those credentials |
-| `deliver.packages.user` | `github` | the user for them |
 | `deliver.signing.key` | | sign with this cosign key reference ([Signing](#signing)) |
 | `deliver.signing.keyless.enabled` | `false` | sign keyless, with the CI's OIDC identity |
 | `deliver.signing.keyless.identity`, `.issuer` | any of the repository's GitHub workflows, GitHub Actions' | whose keyless signatures a promotion trusts |

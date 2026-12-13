@@ -4,11 +4,9 @@ metadata:
     - name: staging
       branch: dev
       domain: shop-staging
-      build: { configuration: Release }
     - name: production
       branch: main
       domain: shop
-      build: { configuration: Release }
 
 repositories:
   shop-web:
@@ -34,4 +32,5 @@ services:
     environments: [staging]
   - repository: shop-api
     name: api
-    directory: src/Api
+    # Restored where its project is, instead of dotnet restore at the root.
+    project: { run: dotnet restore src/Api }
