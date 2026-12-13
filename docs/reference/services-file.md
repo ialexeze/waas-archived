@@ -100,6 +100,7 @@ One entry per service:
 | `build.context` | the root | the build context |
 | `image` | `false` | `true`: deliver the image its Dockerfile names, instead of building ([Importing an image](#importing-an-image)) |
 | `verify` | none | with `image`: how the image's own signature is checked before it's imported |
+| `write` | `true` | `false`: push and sign the image only, and write it nowhere ([Writing nothing](#writing-nothing)) |
 | `service_type` | `unknown` | for the record and the notice, such as `backend` |
 | `promote` | the environment before, the same service | where its image is promoted from, or `false` to always build ([Promotion](#promotion)) |
 | `tests` | none | the service's tests ([Tests](#tests)) |
@@ -198,6 +199,19 @@ A layer that sets `image` replaces the one below it whole:
 - The push rebases on whatever was pushed meanwhile, and retries; a rebase that conflicts stops, since another run wrote the same field.
 - A re-run changes nothing when every field already holds this run's image.
 
+## Writing nothing
+
+When something else writes the tag, such as a Terraform stack that pins the version, or a tool of your own that takes it from the delivery's result, `write: false` delivers the image without the GitOps repository. It's built, or imported, tested, scanned, pushed, signed and its SBOM attested, the same as any other; the delivery ends there.
+
+```yaml
+- { name: waas-ui, image: true, write: false }
+```
+
+- **Unchanged means the registry holds it:** a delivery whose image is at `<registry>/<name>-<domain>:<tag>` already does nothing. An import's tag is its Dockerfile's, so it's delivered once per version; a build's is the run's, so every run builds.
+- **It's never promoted:** no tag of it is written to promote from, so each environment builds or imports its own. It sets no `promote` of its own, and no other service's `promote.service` names it.
+- **No `values`:** there's nowhere to write.
+- **The result says what was pushed:** `image` is the whole reference with its digest, and `file` is empty ([outputs](outputs.md#waas-deliver)).
+
 ## Importing an image
 
 A service that isn't built from your code, such as Keycloak or a vendor's agent, is delivered from the image it's given, through the same pipeline as a built one: policy, scan, signing and the SBOM, the GitOps write, the record and the notice. `image: true` says so, and its Dockerfile names the image:
@@ -234,7 +248,7 @@ promote: { from: staging, service: api-v2 } # from a service of another name the
 # unset: the environment before this one, the same service
 ```
 
-`from` is an environment, not a domain: two environments can share a domain. It promotes the environments after it in `metadata.environments`' order; `from` itself, and those before it, build. `service` is for a source of another name, such as a renamed service. `deliver --promote=false` (the workflow's `promote` input) turns promotion off for every service.
+`from` is an environment, not a domain: two environments can share a domain. It promotes the environments after it in `metadata.environments`' order; `from` itself, and those before it, build. `service` is for a source of another name, such as a renamed service. A service with `write: false` is never promoted ([Writing nothing](#writing-nothing)). `deliver --promote=false` (the workflow's `promote` input) turns promotion off for every service.
 
 ## Signing
 

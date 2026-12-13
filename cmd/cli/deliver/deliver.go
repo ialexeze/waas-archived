@@ -34,7 +34,7 @@ import (
 type flags struct {
 	r                                dl.Request
 	project                          projectFlags
-	promote                          bool
+	promote, write                   bool
 	target, registry, testList, jig  string
 	repo, host, dir, user            string
 	author                           gitops.Author
@@ -63,7 +63,8 @@ func Command(getCI func() ci.Context) *cobra.Command {
 		Use:   "deliver",
 		Short: "deliver one service: promote or build, sign, and write it to the GitOps repository",
 		Long: `Delivers one service of a plan: promotes or builds its image, tests it,
-pushes and signs it, then writes it to the GitOps repository.`,
+pushes and signs it, then writes it to the GitOps repository; with
+--write=false, it stops once the image is pushed and signed.`,
 		Example: `  waas deliver --plan plan.json --service api --gitops-repo acme/gitops --result results/api.json`,
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -156,6 +157,7 @@ func (f *flags) bind(cmd *cobra.Command) {
 	fs.StringVar(&f.author.Name, "author-name", "waas", "the GitOps commit's author")
 	fs.StringVar(&f.author.Email, "author-email", "waas@users.noreply.github.com", "the GitOps commit author's email")
 	fs.BoolVar(&f.promote, "promote", true, "false: always build, never promote")
+	fs.BoolVar(&f.write, "write", true, "write the image to the GitOps repository; false pushes and signs it only, with no GitOps repository (a plan entry's \"write\": false)")
 	fs.StringVar(&f.fromService, "promote-from-service", "", "the service whose image may be promoted, such as api-staging")
 	fs.StringVar(&f.fromEnv, "promote-from-environment", "", "the environment it runs in; both set, promotion is on")
 	fs.StringVar(&f.fromTarget, "promote-from-gitops", "", `where that image is read, as JSON, the "gitops" of the plan's "promotion" (default: its default target)`)
@@ -205,6 +207,7 @@ func run(cmd *cobra.Command, c ci.Context, f *flags) (dl.Result, error) {
 	r := &f.r
 	r.Environment = f.project.Environment()
 	r.Preflighted = !f.preflight
+	r.NoWrite = !f.write
 	if f.planned != "" {
 		var c services.Change
 		if err := json.Unmarshal([]byte(f.planned), &c); err != nil {
@@ -246,8 +249,10 @@ func run(cmd *cobra.Command, c ci.Context, f *flags) (dl.Result, error) {
 		r.Tag = tag
 	}
 	var err error
-	if r.Target, err = target(f.target, r.Service, r.Environment); err != nil {
-		return dl.Result{}, err
+	if !r.NoWrite {
+		if r.Target, err = target(f.target, r.Service, r.Environment); err != nil {
+			return dl.Result{}, err
+		}
 	}
 	if f.project.githubPackages {
 		if f.project.s.PackageUser == "" {
@@ -294,6 +299,9 @@ func run(cmd *cobra.Command, c ci.Context, f *flags) (dl.Result, error) {
 		}
 	}
 
+	if r.NoWrite {
+		return dl.Run(ctx, *r, d)
+	}
 	host, user := ci.GitDefaults(c, f.host, f.user)
 	g, done, err := gitops.Checkout(ctx, gitops.Source{Dir: f.dir, Repo: f.repo, Host: host, Ref: r.GitRef,
 		User: user, Token: env.Get(env.GitToken, ""), Author: f.author})

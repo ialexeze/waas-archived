@@ -29,8 +29,8 @@ The plan is printed as JSON on stdout: its environment, and each service with wh
 | `duration` | how long it took, in seconds |
 | `no-changes`, `promoted` | `true` when the outcome is `unchanged`, `promoted` |
 | `image-tag` | the tag delivered |
-| `image` | the image as the values file holds it: the tag, the reference, or both, as the service's `values.image` writes them |
-| `file` | the values file written, in the GitOps repository |
+| `image` | the image as the values file holds it: the tag, the reference, or both, as the service's `values.image` writes them; for a service with `write: false`, the whole reference and its digest |
+| `file` | the values file written, in the GitOps repository; empty for a service with `write: false` |
 
 ### The result file
 

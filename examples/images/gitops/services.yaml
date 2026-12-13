@@ -24,3 +24,16 @@ services:
     name: otel-collector
     image: true
     build: { dockerfile: otel-collector/Dockerfile }
+  # write: false imports, checks and signs the image, and writes it nowhere:
+  # what runs is pinned elsewhere, such as the Terraform that installs it.
+  # Never promoted; each environment imports its own once per version.
+  - repository: platform-images
+    name: waas-ui
+    image: true
+    write: false
+    build: { dockerfile: waas-ui/Dockerfile }
+    # WaaS's release signs the image keyless, from its release workflow.
+    verify:
+      keyless:
+        identity: "^https://github.com/rollwright/waas/"
+        issuer: https://token.actions.githubusercontent.com

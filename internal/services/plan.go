@@ -21,7 +21,7 @@ type Plan struct {
 	// Services are the services delivering to the environment, each over its
 	// repository's defaults; empty when the branch delivers nowhere. Each
 	// carries "delivery_name", its values key and image name (Key), "gitops",
-	// the Target its image is written to, and, when it promotes, "promotion":
+	// the Target its image is written to (none for write: false), and, when it promotes, "promotion":
 	// the environment, its delivery name there and where its image is read
 	// there (PromotionSource).
 	// An online plan adds what each will do: "action", "current", "next",
@@ -189,7 +189,7 @@ func (p *Plan) Admit(c Commit) error {
 }
 
 // targets is a copy of e with "gitops", where it is written in route's
-// environment, and, when it promotes, "promotion", where from: a
+// environment (none when it sets write: false), and, when it promotes, "promotion", where from: a
 // PromotionSource.
 func targets(f *File, envs Environments, route Route, e Entry) (Entry, error) {
 	out := make(Entry, len(e)+3)
@@ -197,6 +197,9 @@ func targets(f *File, envs Environments, route Route, e Entry) (Entry, error) {
 		out[k] = v
 	}
 	out[fieldDeliveryName] = Key(e.Name(), route.Domain)
+	if !e.Writes() {
+		return out, nil // written nowhere, promoted from nowhere
+	}
 	to, err := f.TargetFor(route.Environment, e)
 	if err != nil {
 		return nil, err

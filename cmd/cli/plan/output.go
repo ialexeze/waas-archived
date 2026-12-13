@@ -177,8 +177,8 @@ func changesSummary(p *services.Plan) string {
 }
 
 // gitopsSummary is where each service's image is written: the values file
-// (or the directory it is found in), the service's key, and the fields.
-// "" when no service delivers.
+// (or the directory it is found in), the service's key, and the fields;
+// nothing for one that sets write: false. "" when no service delivers.
 func gitopsSummary(entries services.Entries) string {
 	if len(entries) == 0 {
 		return ""
@@ -186,6 +186,10 @@ func gitopsSummary(entries services.Entries) string {
 	var b strings.Builder
 	b.WriteString("\n### GitOps\n\n| Service | Values | Key | Writes |\n|---|---|---|---|\n")
 	for _, e := range entries {
+		if !e.Writes() {
+			fmt.Fprintf(&b, "| `%s` | | | nothing: write: false |\n", e.Name())
+			continue
+		}
 		t, err := e.GitOps()
 		if err != nil {
 			continue

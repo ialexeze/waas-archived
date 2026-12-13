@@ -33,7 +33,7 @@ waas notify --results results                                                   
 </p>
 
 - **Plan.** Resolves what each service should do: remain unchanged, promote an existing image, build a new one, or import the image it's given. Checks configuration, delivery rules and permissions before anything runs.
-- **Deliver.** Executes one service's plan. Promotes, builds or imports, tests, pushes and signs the image, attests its SBOM, then updates its image reference in GitOps.
+- **Deliver.** Executes one service's plan. Promotes, builds or imports, tests, pushes and signs the image, attests its SBOM, then updates its image reference in GitOps, unless the service says something else writes it.
 - **Notify.** Optionally sends one Slack summary of the run, including changed and failed services.
 
 A plan is a decision. A delivery carries it out. The GitOps commit is the result. The GitHub workflow, the GitLab template and a shell loop all run these same commands; your CI only decides when.
@@ -97,7 +97,7 @@ The services file can also hold the platform's `policy`: rules a service can't o
 
 ## Why not something you already have?
 
-**Your own pipeline.** Every team that delivers through GitOps writes it: pick the environment from the branch, build, push, clone the GitOps repository, change one tag, retry on a conflict. Then each repository gets a copy, and the copies drift. WaaS is that pipeline written once, as a tested Go program instead of shell in YAML.
+**Your own pipeline.** Every team that delivers through GitOps writes it: pick the environment from the branch, build, push, clone the GitOps repository, change one tag, retry on a conflict. Then each repository gets a copy, the copies drift, and moving to another CI means writing it all again. WaaS is that pipeline written once, as a tested Go program instead of shell in YAML.
 
 **An image updater** (Argo CD Image Updater, Flux's image automation). They watch a registry and write new tags back. They don't build or test the image, don't know which branch goes where, and can't tell production to take the image staging already runs instead of building a new one. WaaS does all of that before the tag is written.
 
@@ -216,6 +216,7 @@ waas deliver [-f waas.yaml] --plan plan.json --service NAME [--result FILE]
 | `--gitops-repo` | | the GitOps repository, as for `plan`; or `--gitops-dir`. The plan carries the GitOps repository's `waas.yaml` |
 | `--result` | | write how the delivery ended to this file, for `notify` |
 | `--promote` | `true` | `false` always builds |
+| `--write` | `true` | `false` pushes and signs the image only, with no GitOps repository; a service's `write: false` sets it |
 | `--github-packages`, `--nuget-source` | | the restore and the image build read GitHub Packages with `$WAAS_PACKAGE_TOKEN` |
 | `--dashboard-url` | | a link to the delivery in the GitOps controller, for the summary; `{environment}` and `{app}` are filled in |
 

@@ -16,7 +16,7 @@ import (
 // fromPlan sets each delivery flag not given from the service named entry in the plan
 // file (what waas plan prints): its values key (<name>-<domain>), its
 // environment and build configuration, its project, Dockerfile and stage, where its image is
-// written, its tests, the environment it promotes from (unless it sets
+// written (or that it writes nothing), its tests, the environment it promotes from (unless it sets
 // "promote": false), the signing, and, when an online plan checked its
 // pushes, no preflight. A flag given wins.
 //
@@ -78,6 +78,9 @@ func fromPlan(fs *pflag.FlagSet, file, entry string) (*services.Plan, services.E
 			nx = entry
 		}
 		set = append(set, [2]string{"nx-project", nx})
+	}
+	if !e.Writes() {
+		set = append(set, [2]string{"write", "false"})
 	}
 	if e.Imports() {
 		set = append(set, [2]string{"image", "true"})
