@@ -15,6 +15,34 @@ type fileSchema struct {
 	Metadata     *metadataSchema             `yaml:"metadata"`
 	Repositories map[string]repositorySchema `yaml:"repositories"`
 	Services     []entrySchema               `yaml:"services"`
+	Policy       *policySchema               `yaml:"policy"`
+}
+
+// policySchema is the platform's rules: see package policy.
+type policySchema struct {
+	OnViolation string            `yaml:"on_violation"`
+	BaseImages  *baseImagesSchema `yaml:"base_images"`
+	Exceptions  []struct {
+		Service string `yaml:"service"`
+		Rule    string `yaml:"rule"`
+		Reason  string `yaml:"reason"`
+		Until   string `yaml:"until"`
+	} `yaml:"exceptions"`
+}
+
+type ruleSchema struct {
+	OnViolation  string `yaml:"on_violation"`
+	Environments map[string]struct {
+		OnViolation string `yaml:"on_violation"`
+	} `yaml:"environments"`
+}
+
+type baseImagesSchema struct {
+	ruleSchema `yaml:",inline"`
+	Allow      []struct {
+		Image   string `yaml:"image"`
+		Version string `yaml:"version"`
+	} `yaml:"allow"`
 }
 
 type metadataSchema struct {

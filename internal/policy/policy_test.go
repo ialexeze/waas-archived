@@ -1,0 +1,169 @@
+package policy
+
+import (
+	"errors"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+)
+
+const dockerfile = `# syntax=docker/dockerfile:1
+ARG DOTNET=8.0
+ARG REGISTRY=mcr.microsoft.com
+
+FROM ${REGISTRY}/dotnet/sdk:${DOTNET} AS build
+COPY . .
+RUN dotnet publish
+
+FROM node:20-alpine AS assets
+RUN npm ci
+
+FROM build AS test
+RUN dotnet test
+
+FROM --platform=linux/amd64 \
+     ${REGISTRY}/dotnet/aspnet:${DOTNET}-alpine AS final
+COPY --from=build /out /app
+COPY --from=assets /dist /app/wwwroot
+
+FROM alpine:3.20 AS debug
+`
+
+// The target's stages and those it reads: build args over ARG defaults,
+// stages and scratch left out, a stage the target never reads too.
+func TestBases(t *testing.T) {
+	got, err := Bases([]byte(dockerfile), "final", [][2]string{{"DOTNET", "9.0"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Base{
+		{Image: "mcr.microsoft.com/dotnet/sdk:9.0", Line: 5},
+		{Image: "node:20-alpine", Line: 9},
+		{Image: "mcr.microsoft.com/dotnet/aspnet:9.0-alpine", Line: 15},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Bases:\n got %+v\nwant %+v", got, want)
+	}
+	// No target: the last stage alone.
+	got, _ = Bases([]byte(dockerfile), "", nil)
+	if len(got) != 1 || got[0].Image != "alpine:3.20" {
+		t.Errorf("last stage: %+v", got)
+	}
+	// Defaults, and ${:-}; scratch is no image.
+	got, _ = Bases([]byte("ARG TAG\nFROM nginx:${TAG:-1.27}\nFROM scratch\nCOPY --from=0 /x /x\n"), "", nil)
+	if len(got) != 1 || got[0].Image != "nginx:1.27" {
+		t.Errorf("defaults: %+v", got)
+	}
+	if _, err := Bases([]byte(dockerfile), "nope", nil); err == nil || !strings.Contains(err.Error(), `no stage "nope"`) {
+		t.Errorf("unknown target: %v", err)
+	}
+	if _, err := Bases([]byte("# nothing\n"), "", nil); err == nil {
+		t.Error("no FROM: no error")
+	}
+}
+
+func TestRefuses(t *testing.T) {
+	r := &BaseImageRule{Allow: []Allowed{
+		{Image: "mcr.microsoft.com/dotnet/aspnet", Version: ">= 8.0, < 11"},
+		{Image: "nginx", Version: "^1.27"},
+		{Image: "gcr.io/distroless/*"},
+		{Image: "acme/*"},
+	}}
+	for image, want := range map[string]string{
+		"mcr.microsoft.com/dotnet/aspnet:9.0-alpine": "",
+		"mcr.microsoft.com/dotnet/aspnet:6.0":        "version 6.0 is outside >= 8.0, < 11",
+		"nginx:1.27.3-bookworm":                      "",
+		"docker.io/library/nginx:1.29":               "",
+		"nginx:2.0":                                  "version 2.0 is outside ^1.27",
+		"nginx":                                      "its tag latest has no version",
+		"nginx:stable":                               "its tag stable has no version",
+		"nginx@sha256:abc":                           "pinned by digest alone",
+		"gcr.io/distroless/static:nonroot":           "",
+		"gcr.io/distroless-other/static":             "is not an allowed base image",
+		"acme/base:1":                                "",
+		"node:20":                                    "docker.io/library/node is not an allowed base image",
+		"":                                           "empty once the build arguments are filled in",
+	} {
+		got := r.refuses(image)
+		if want == "" && got != "" || want != "" && !strings.Contains(got, want) {
+			t.Errorf("%q: %q, want %q", image, got, want)
+		}
+	}
+}
+
+func subject(service, env, content string) Subject {
+	return Subject{Service: service, Environment: env, Dockerfile: Dockerfile{Path: "Dockerfile", Content: []byte(content)}}
+}
+
+// on_violation: the environment's, the rule's, the policy's, else warn;
+// off checks nothing.
+func TestCheck_OnViolation(t *testing.T) {
+	today := time.Date(2027, 1, 10, 12, 0, 0, 0, time.UTC)
+	p := &Policy{OnViolation: Deny, BaseImages: &BaseImageRule{
+		Rule:  Rule{Environments: map[string]Environment{"staging": {OnViolation: Warn}, "dev": {OnViolation: Off}}},
+		Allow: []Allowed{{Image: "nginx"}},
+	}}
+	s := subject("api", "production", "FROM node:20\n")
+	if fs := p.Check(s, today); len(fs) != 1 || fs[0].OnViolation != Deny || !strings.Contains(fs[0].Message, "api: Dockerfile:1 FROM node:20") {
+		t.Errorf("production: %+v", fs)
+	}
+	s.Environment = "staging"
+	if fs := p.Check(s, today); len(fs) != 1 || fs[0].OnViolation != Warn {
+		t.Errorf("staging: %+v", fs)
+	}
+	s.Environment = "dev"
+	if fs := p.Check(s, today); len(fs) != 0 {
+		t.Errorf("dev, off: %+v", fs)
+	}
+	p.OnViolation = ""
+	s.Environment = "production"
+	if fs := p.Check(s, today); len(fs) != 1 || fs[0].OnViolation != Warn {
+		t.Errorf("default warn: %+v", fs)
+	}
+	var none *Policy
+	if fs := none.Check(s, today); fs != nil {
+		t.Errorf("no policy: %+v", fs)
+	}
+}
+
+// An exception excuses its service through its until's day, then the
+// finding says it ended.
+func TestCheck_Exceptions(t *testing.T) {
+	p := &Policy{OnViolation: Deny, BaseImages: &BaseImageRule{Allow: []Allowed{{Image: "nginx"}}},
+		Exceptions: []Exception{{Service: "legacy", Rule: BaseImages, Reason: "migrating", Until: "2027-03-31"}}}
+	s := subject("legacy", "production", "FROM node:20\n")
+	if fs := p.Check(s, time.Date(2027, 3, 31, 23, 0, 0, 0, time.UTC)); len(fs) != 0 {
+		t.Errorf("on its last day: %+v", fs)
+	}
+	fs := p.Check(s, time.Date(2027, 4, 1, 0, 0, 0, 0, time.UTC))
+	if len(fs) != 1 || !strings.Contains(fs[0].Message, "(its exception ended 2027-03-31)") {
+		t.Errorf("after: %+v", fs)
+	}
+	if fs := p.Check(subject("other", "production", "FROM node:20\n"), time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)); len(fs) != 1 {
+		t.Errorf("another service: %+v", fs)
+	}
+}
+
+// A Dockerfile that can't be read, or holds no FROM, is a finding.
+func TestCheck_Unreadable(t *testing.T) {
+	p := &Policy{BaseImages: &BaseImageRule{Allow: []Allowed{{Image: "nginx"}}}}
+	s := Subject{Service: "api", Dockerfile: Dockerfile{Path: "build/Dockerfile", Err: errors.New("no such file")}}
+	if fs := p.Check(s, time.Now()); len(fs) != 1 || !strings.Contains(fs[0].Message, "build/Dockerfile can't be read") {
+		t.Errorf("%+v", fs)
+	}
+}
+
+func TestParseConstraint(t *testing.T) {
+	for _, ok := range []string{"^1.27", "~1.27", ">= 8.0, < 11", "= 1.27.3"} {
+		if _, err := ParseConstraint(ok); err != nil {
+			t.Errorf("%q: %v", ok, err)
+		}
+	}
+	if _, err := ParseConstraint("~> 1.27"); err == nil || !strings.Contains(err.Error(), "write ^") {
+		t.Errorf("~>: %v", err)
+	}
+	if _, err := ParseConstraint("one point two"); err == nil {
+		t.Error("nonsense: no error")
+	}
+}

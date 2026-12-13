@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/rollwright/waas/internal/config"
+	"github.com/rollwright/waas/internal/policy"
 )
 
 // Plan is what a push delivers: the environment its branch takes, and the
@@ -34,6 +35,9 @@ type Plan struct {
 	Tag string `json:"tag,omitempty"`
 	// Signing is how the images are signed; nil, not at all.
 	Signing *Signing `json:"signing,omitempty"`
+	// Policy is the platform's rules; nil when the services file has none.
+	// The services checked against it carry their findings ("policy").
+	Policy *policy.Policy `json:"policy,omitempty"`
 	// Config is the GitOps repository's waas.yaml, for the deliveries to
 	// apply as the plan did; nil when it has none.
 	Config *config.Config `json:"config,omitempty"`
@@ -109,7 +113,7 @@ func PlanPush(r Request, branch string) (*Plan, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &Plan{Route: route, Monorepo: m.Monorepo, Service: m.Service, Source: m.Source, Services: Entries{}, Signing: m.Signing, Matrix: m}
+	p := &Plan{Route: route, Monorepo: m.Monorepo, Service: m.Service, Source: m.Source, Services: Entries{}, Signing: m.Signing, Policy: m.Policy, Matrix: m}
 	if !route.Deliver {
 		return p, nil
 	}

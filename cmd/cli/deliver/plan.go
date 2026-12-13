@@ -4,9 +4,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"time"
 
 	"github.com/spf13/pflag"
 
+	dl "github.com/rollwright/waas/internal/deliver"
 	"github.com/rollwright/waas/internal/services"
 )
 
@@ -40,6 +42,9 @@ func fromPlan(fs *pflag.FlagSet, file, entry string) error {
 	}
 	if e == nil {
 		return fmt.Errorf("--plan %s: no service %q in %s", file, entry, p.Name)
+	}
+	if err := dl.Recheck(&p, e, ".", time.Now()); err != nil {
+		return fmt.Errorf("--plan %s: %w", file, err)
 	}
 	asJSON := func(key string) string {
 		v, ok := e[key]

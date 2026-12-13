@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/rollwright/waas/internal/policy"
 )
 
 // Request is what a repository's workflow asks to deliver.
@@ -47,6 +49,9 @@ type Matrix struct {
 	Routes Environments `json:"routes"`
 	// Signing is how the images are signed; nil, not at all.
 	Signing *Signing `json:"signing,omitempty"`
+	// Policy is the platform's rules, from the GitOps repository's services
+	// file; nil when it has none.
+	Policy *policy.Policy `json:"policy,omitempty"`
 	// File is the services file read; nil when delivered by name.
 	File *File `json:"-"`
 }
@@ -81,6 +86,9 @@ func Resolve(r Request) (*Matrix, error) {
 	} else if err != nil {
 		return nil, err
 	}
+	if f.Policy != nil && !r.inGitOps() {
+		return nil, fmt.Errorf("%s: policy is the platform's: only a services file in the GitOps repository may hold it (--services-from gitops)", r.shown(f.Path))
+	}
 
 	m := &Matrix{Monorepo: r.Monorepo, Service: r.Service, Source: r.shown(f.Path), File: f}
 	picked := f.Services
@@ -113,6 +121,7 @@ func Resolve(r Request) (*Matrix, error) {
 	}
 	m.Routes = deliverOn(m.Routes, f.DeliverOn)
 	m.Signing = f.Signing
+	m.Policy = f.Policy
 	envs := r.Environments
 	if len(envs) == 0 {
 		for _, e := range m.Routes {

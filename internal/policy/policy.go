@@ -1,0 +1,187 @@
+// Package policy is the platform's rules for what may be delivered: the
+// services file's "policy", which only the GitOps repository's file may
+// carry, and which a service can't override. Each rule warns or denies; a
+// service is excused from one only by the policy's own exceptions, each with
+// an expiry date.
+//
+//	policy:
+//	  on_violation: warn
+//	  base_images:
+//	    on_violation: deny
+//	    allow:
+//	      - { image: mcr.microsoft.com/dotnet/aspnet, version: ">= 8.0, < 11" }
+//	      - { image: gcr.io/distroless/* }
+//	    environments:
+//	      staging: { on_violation: warn }
+//	  exceptions:
+//	    - { service: legacy-api, rule: base_images, reason: "...", until: 2027-03-31 }
+//
+// The first rule is base_images: the images a service's Dockerfile may build
+// from.
+package policy
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/Masterminds/semver/v3"
+)
+
+// OnViolation is what a violation of a rule does.
+type OnViolation string
+
+const (
+	// Warn reports the violation; the delivery goes ahead.
+	Warn OnViolation = "warn"
+	// Deny reports it, and no service of the run delivers.
+	Deny OnViolation = "deny"
+	// Off doesn't check the rule.
+	Off OnViolation = "off"
+)
+
+// Values are what on_violation may be.
+var Values = []OnViolation{Warn, Deny, Off}
+
+// Valid says v is one of Values.
+func (v OnViolation) Valid() bool {
+	for _, ok := range Values {
+		if v == ok {
+			return true
+		}
+	}
+	return false
+}
+
+// BaseImages is the rule of the images a Dockerfile may build from.
+const BaseImages = "base_images"
+
+// Rules are every rule's name, for exceptions to name.
+var Rules = []string{BaseImages}
+
+// DateLayout is how until is written: YYYY-MM-DD.
+const DateLayout = "2006-01-02"
+
+// Policy is the services file's "policy".
+type Policy struct {
+	// OnViolation is every rule's, unless the rule sets its own. Default Warn.
+	OnViolation OnViolation    `json:"on_violation,omitempty"`
+	BaseImages  *BaseImageRule `json:"base_images,omitempty"`
+	Exceptions  []Exception    `json:"exceptions,omitempty"`
+}
+
+// Rule is what every rule has: its own on_violation, and each
+// environment's.
+type Rule struct {
+	OnViolation  OnViolation            `json:"on_violation,omitempty"`
+	Environments map[string]Environment `json:"environments,omitempty"`
+}
+
+// Environment is a rule in one environment.
+type Environment struct {
+	OnViolation OnViolation `json:"on_violation,omitempty"`
+}
+
+// BaseImageRule is base_images: the images a Dockerfile may build from.
+type BaseImageRule struct {
+	Rule
+	Allow []Allowed `json:"allow"`
+}
+
+// Allowed is an image a Dockerfile may build from: Image, a reference
+// without a tag, or a prefix ending in "/*"; Version, a constraint on the
+// tag's version ("" any tag).
+type Allowed struct {
+	Image   string `json:"image"`
+	Version string `json:"version,omitempty"`
+}
+
+// Exception excuses Service from Rule until the end of Until's day.
+type Exception struct {
+	Service string `json:"service"`
+	Rule    string `json:"rule"`
+	Reason  string `json:"reason"`
+	Until   string `json:"until"`
+}
+
+// Finding is a violation of a rule, as one service's delivery would make it.
+type Finding struct {
+	Rule        string      `json:"rule"`
+	OnViolation OnViolation `json:"on_violation"`
+	Message     string      `json:"message"`
+}
+
+// Denied says a finding denies the run.
+func Denied(fs []Finding) bool {
+	for _, f := range fs {
+		if f.OnViolation == Deny {
+			return true
+		}
+	}
+	return false
+}
+
+// Count is how many findings have on.
+func Count(fs []Finding, on OnViolation) int {
+	n := 0
+	for _, f := range fs {
+		if f.OnViolation == on {
+			n++
+		}
+	}
+	return n
+}
+
+// onViolation is what breaking r does in environment: the environment's,
+// else the rule's, else the policy's, else Warn.
+func (p *Policy) onViolation(r Rule, environment string) OnViolation {
+	if e, ok := r.Environments[environment]; ok && e.OnViolation != "" {
+		return e.OnViolation
+	}
+	if r.OnViolation != "" {
+		return r.OnViolation
+	}
+	if p.OnViolation != "" {
+		return p.OnViolation
+	}
+	return Warn
+}
+
+// excused says whether service is excused from rule on today; ended is the
+// until of an exception that has run out, for the finding to say.
+func (p *Policy) excused(service, rule string, today time.Time) (ok bool, ended string) {
+	for _, e := range p.Exceptions {
+		if e.Service != service || e.Rule != rule {
+			continue
+		}
+		// Until's day included: dates as YYYY-MM-DD compare as text.
+		if today.Format(DateLayout) <= e.Until {
+			return true, ""
+		}
+		ended = e.Until
+	}
+	return false, ended
+}
+
+// ParseDate reads a date, YYYY-MM-DD.
+func ParseDate(s string) (time.Time, error) {
+	t, err := time.Parse(DateLayout, s)
+	if err != nil {
+		return t, fmt.Errorf("%q is not a date: YYYY-MM-DD", s)
+	}
+	return t, nil
+}
+
+// ParseConstraint reads a version constraint, Masterminds semver's: ^1.27,
+// ~1.27, ">= 8.0, < 11", "= 1.27.3". Terraform's ~> is refused: Masterminds
+// reads it as ~ (patches only), Terraform as "up to the next major".
+func ParseConstraint(s string) (*semver.Constraints, error) {
+	if strings.Contains(s, "~>") {
+		return nil, fmt.Errorf("%q: ~> is not used here; write ^ (^1.27: 1.27 or later, under 2) or ~ (~1.27: patches of 1.27)", s)
+	}
+	c, err := semver.NewConstraint(s)
+	if err != nil {
+		return nil, fmt.Errorf("%q is not a version constraint: %v", s, err)
+	}
+	return c, nil
+}

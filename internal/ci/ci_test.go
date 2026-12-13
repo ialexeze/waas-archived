@@ -240,3 +240,23 @@ func TestGitDefaults(t *testing.T) {
 		t.Errorf("given: %s, %s", h, u)
 	}
 }
+
+// GitHub writes a workflow command, escaped; GitLab and plain a log line.
+func TestAnnotate(t *testing.T) {
+	var gh, gl bytes.Buffer
+	if err := (GitHub{Out: &gh}).Annotate(Warning, "Policy: base_images", "api: 50% off,\nnext line"); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := gh.String(), "::warning title=Policy%3A base_images::api: 50%25 off,%0Anext line\n"; got != want {
+		t.Errorf("GitHub: %q, want %q", got, want)
+	}
+	if err := (GitLab{Out: &gl}).Annotate(Error, "Policy: base_images", "api: denied"); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := gl.String(), "❌ Policy: base_images: api: denied\n"; got != want {
+		t.Errorf("GitLab: %q, want %q", got, want)
+	}
+	if err := (GitHub{}).Annotate(Error, "t", "m"); err != nil {
+		t.Errorf("no Out: %v", err)
+	}
+}

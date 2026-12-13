@@ -102,6 +102,15 @@ func (g GitLab) Summary(markdown string) error {
 	return err
 }
 
+// Annotate writes the annotation to the log, Out.
+func (g GitLab) Annotate(level Level, title, message string) error {
+	if g.Out == nil {
+		return nil
+	}
+	_, err := io.WriteString(g.Out, logLine(level, title, message))
+	return err
+}
+
 // IDToken is $WAAS_ID_TOKEN (an id_tokens entry); the audience is the job's to declare.
 func (g GitLab) IDToken(context.Context, string) (string, error) {
 	if t := g.env(env.IDToken); t != "" {
