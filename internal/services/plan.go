@@ -189,8 +189,9 @@ func (p *Plan) Admit(c Commit) error {
 }
 
 // targets is a copy of e with "gitops", where it is written in route's
-// environment (none when it sets write: false), and, when it promotes, "promotion", where from: a
-// PromotionSource.
+// environment (none when it sets write: false), "proposal", its
+// PullRequest, when that write is proposed (PullRequestFor), and, when it promotes, "promotion",
+// where from: a PromotionSource.
 func targets(f *File, envs Environments, route Route, e Entry) (Entry, error) {
 	out := make(Entry, len(e)+3)
 	for k, v := range e {
@@ -205,6 +206,9 @@ func targets(f *File, envs Environments, route Route, e Entry) (Entry, error) {
 		return nil, err
 	}
 	out[fieldGitOps] = to
+	if pr := PullRequestFor(route.Environment, e); pr != nil {
+		out[fieldProposal] = *pr
+	}
 	src, service, err := promotesFrom(envs, route, e)
 	if err != nil || src == nil {
 		return out, err

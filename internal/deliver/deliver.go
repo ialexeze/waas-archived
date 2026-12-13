@@ -11,7 +11,9 @@
 //     the tag, before anything is built, unless the plan checked it;
 //  4. the pre_build tests, then the project build;
 //  5. the image build, its post_build tests, then the push;
-//  6. sign it, then write it to the GitOps repository.
+//  6. sign it, then write it to the GitOps repository: pushed to its branch,
+//     or, for a PullRequest, to a branch of its own, waas/<environment>/
+//     <service>, and proposed from there.
 //
 // A service that writes nothing (NoWrite) has no GitOps step: it promotes
 // from nowhere, it is unchanged when the registry holds its image already,
@@ -33,9 +35,11 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/rollwright/waas/internal/build"
+	"github.com/rollwright/waas/internal/forge"
 	"github.com/rollwright/waas/internal/gitops"
 	"github.com/rollwright/waas/internal/policy"
 	"github.com/rollwright/waas/internal/promote"
@@ -65,6 +69,9 @@ const (
 	// Imported: the image the Dockerfile names was imported and written
 	// (unless NoWrite).
 	Imported Outcome = "imported"
+	// Proposed: the image was built, promoted or imported (Result.How
+	// says which) and its write proposed in a pull request, not pushed.
+	Proposed Outcome = "proposed"
 )
 
 // Request is what to deliver.
@@ -107,6 +114,14 @@ type Request struct {
 	// Import, set, imports the image it names instead of building: Tag is
 	// the image's own.
 	Import *Import
+	// PullRequest, set, proposes the write as a pull request into GitRef
+	// on GitOpsRepository (owner/name) instead of pushing it there; its
+	// placeholders are filled once the values file is known.
+	PullRequest      *services.PullRequest
+	GitOpsRepository string
+	// RunURL is the run's page, for a pull request's body too long to hold
+	// the whole summary.
+	RunURL string
 }
 
 // Source is the environment an image is promoted from.
@@ -122,6 +137,12 @@ type Source struct {
 type Git interface {
 	Commit(ctx context.Context, file, message string) (changed bool, err error)
 	Push(ctx context.Context, ref string, attempts int) error
+	// PushBranch pushes to branch on origin, over what it held: a branch
+	// of the delivery's own.
+	PushBranch(ctx context.Context, branch string) error
+	// ReadBranch is file as branch on origin holds it; ok false when it
+	// holds no such file, or there is no such branch.
+	ReadBranch(ctx context.Context, branch, file string) (raw []byte, ok bool, err error)
 	CanPush(ctx context.Context) error
 }
 
@@ -177,6 +198,8 @@ type Deps struct {
 	Scanner Scanner
 	// SBOM, with a Signer, attests each signed image's SBOM; nil, none.
 	SBOM SBOMer
+	// Proposer opens a request's PullRequest.
+	Proposer forge.Proposer
 	// Out gets the log.
 	Out io.Writer
 	// Now is the clock; nil is time.Now.
@@ -199,6 +222,9 @@ type Result struct {
 	Duration time.Duration
 	// Findings are the policy's, of the delivery: its image scan's.
 	Findings []policy.Finding
+	// PullRequest is the page of the pull request the write was proposed
+	// in; "" when it was pushed, or nothing was written.
+	PullRequest string
 }
 
 // Run delivers r. The Result says how far it got, failing too.
@@ -216,6 +242,9 @@ func Run(ctx context.Context, r Request, d Deps) (res Result, err error) {
 
 	if err := r.checkNoWrite(); err != nil {
 		return res, err
+	}
+	if r.PullRequest != nil && (d.Proposer == nil || r.GitOpsRepository == "") {
+		return res, fmt.Errorf("%s is proposed as a pull request: it needs the GitOps repository's forge", r.Service)
 	}
 	p, file, doc := unwritten, "", (*gitops.Doc)(nil)
 	if !r.NoWrite {
@@ -235,6 +264,19 @@ func Run(ctx context.Context, r Request, d Deps) (res Result, err error) {
 		fmt.Fprintln(out, "✅ Plan:", r.Planned)
 	}
 
+	if r.PullRequest != nil {
+		held, u, err := proposedAlready(ctx, r, d, file, p, img)
+		if err != nil {
+			return res, err
+		}
+		if held != nil {
+			res.Outcome, res.How, res.PullRequest = Unchanged, "unchanged, proposed already", u
+			res.Image, res.Shown = *held, held.Shown(p)
+			fmt.Fprintf(out, "✅ %s is proposed already: %s\n", res.Shown, u)
+			return res, nil
+		}
+	}
+
 	if r.Promote != nil {
 		promoted, reason, err := promoteFrom(ctx, r, d, doc, p, out)
 		if err != nil {
@@ -251,7 +293,7 @@ func Run(ctx context.Context, r Request, d Deps) (res Result, err error) {
 			if !off(d.Signer) {
 				res.How += " and signed"
 			}
-			return res, land(ctx, r, d, file, doc, p, *promoted)
+			return res, land(ctx, r, d, file, doc, p, *promoted, &res)
 		}
 		res.Reason = reason
 		fmt.Fprintln(out, "ℹ️", reason)
@@ -341,7 +383,7 @@ func Run(ctx context.Context, r Request, d Deps) (res Result, err error) {
 	}
 	res.Image, res.Shown = img, img.Shown(p)
 	res.Outcome = Built
-	return res, land(ctx, r, d, file, doc, p, img)
+	return res, land(ctx, r, d, file, doc, p, img, &res)
 }
 
 // followsPlan says whether r's delivery still does what the plan decided:
@@ -481,9 +523,10 @@ func holds(ctx context.Context, r Request, d Deps, file string, doc *gitops.Doc,
 	return held, nil
 }
 
-// land writes img into the values file, then commits and pushes it; for
-// NoWrite, nothing.
-func land(ctx context.Context, r Request, d Deps, file string, doc *gitops.Doc, p gitops.Paths, img gitops.Image) error {
+// land writes img into the values file, then commits and pushes it, or for
+// a PullRequest, proposes it (res.PullRequest); for NoWrite, nothing. res
+// is the delivery so far, for the pull request's body.
+func land(ctx context.Context, r Request, d Deps, file string, doc *gitops.Doc, p gitops.Paths, img gitops.Image, res *Result) error {
 	if r.NoWrite {
 		return nil
 	}
@@ -501,10 +544,84 @@ func land(ctx context.Context, r Request, d Deps, file string, doc *gitops.Doc, 
 	if !changed {
 		return nil
 	}
+	if r.PullRequest != nil {
+		return propose(ctx, r, d, file, img, res)
+	}
 	if err := d.Git.Push(ctx, r.GitRef, r.Attempts); err != nil {
 		return fmt.Errorf("writing %s to %s: %w", img.Tag, file, err)
 	}
 	return nil
+}
+
+// proposedAlready is the image an open pull request of the delivery's own
+// branch proposes already, with its page: this run's (img), or the one it
+// would promote. nil when the branch holds neither, or no pull request from
+// it is open (merged or closed: this run proposes again).
+func proposedAlready(ctx context.Context, r Request, d Deps, file string, p gitops.Paths, img gitops.Image) (*gitops.Image, string, error) {
+	raw, ok, err := d.Git.ReadBranch(ctx, r.branch(), file)
+	if err != nil || !ok {
+		return nil, "", err
+	}
+	doc, err := gitops.Parse(raw)
+	if err != nil {
+		return nil, "", fmt.Errorf("%s on %s: %w", file, r.branch(), err)
+	}
+	candidates := []gitops.Image{img}
+	if r.Promote != nil {
+		if from, _ := promotable(ctx, r, d); from != nil {
+			candidates = append(candidates, gitops.Image{Tag: from.Tag, Repository: r.Repository})
+		}
+	}
+	for _, c := range candidates {
+		if held, err := gitops.Holds(doc, p, c); err != nil || !held {
+			continue
+		}
+		u, err := d.Proposer.Find(ctx, forge.PullRequest{Repository: r.GitOpsRepository, Head: r.branch(), Base: r.GitRef})
+		if err != nil || u == "" {
+			return nil, "", err
+		}
+		return &c, u, nil
+	}
+	return nil, "", nil
+}
+
+// branch is the delivery's own branch, which its pull request is from:
+// waas/<environment>/<service>.
+func (r Request) branch() string { return "waas/" + r.Environment + "/" + r.Service }
+
+// propose pushes the write to the delivery's own branch and proposes it
+// into r.GitRef: a pull request opened, or the one open from that branch
+// updated.
+func propose(ctx context.Context, r Request, d Deps, file string, img gitops.Image, res *Result) error {
+	branch := r.branch()
+	if err := d.Git.PushBranch(ctx, branch); err != nil {
+		return fmt.Errorf("writing %s to %s: %w", img.Tag, branch, err)
+	}
+	pr := r.PullRequest.Fill(App(file), r.Environment, r.Service, img.Tag)
+	body := PullRequestBody(pr.Description, Row{Service: r.Service, Environment: r.Environment, Image: res.Shown,
+		Commit: r.Commit, Result: res.How, File: file}, res.Findings, r.RunURL)
+	u, err := d.Proposer.Propose(ctx, forge.PullRequest{Repository: r.GitOpsRepository, Head: branch, Base: r.GitRef,
+		Title: pr.Title, Body: body})
+	if err != nil {
+		return fmt.Errorf("proposing %s in %s: %w", img.Tag, file, err)
+	}
+	res.Outcome, res.PullRequest = Proposed, u
+	fmt.Fprintf(d.out(), "✅ Proposed %s: %s\n", img.Tag, u)
+	return nil
+}
+
+// App is the values file's name without its extension, as {app} names it:
+// backend for environment/staging/backend.yaml.
+func App(file string) string {
+	return strings.TrimSuffix(strings.TrimSuffix(filepath.Base(file), ".yaml"), ".yml")
+}
+
+// out is where d logs: Out, else nowhere.
+func (d Deps) out() io.Writer {
+	if d.Out == nil {
+		return io.Discard
+	}
+	return d.Out
 }
 
 // off reports whether s signs or verifies nothing: nil or sign.None.

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/rollwright/waas/internal/ci"
@@ -149,5 +150,33 @@ func TestRequest_Import(t *testing.T) {
 	}
 	if r.Import.Verifier == nil {
 		t.Error("verify: no verifier")
+	}
+}
+
+// A plan's proposal makes the request a pull request's; without one, the
+// write is pushed.
+func TestRequest_PullRequest(t *testing.T) {
+	doc := strings.Replace(plan, `"delivery_name": "web-shop",`,
+		`"delivery_name": "web-shop", "proposal": {"title": "{app} {image_tag}"},`, 1)
+	r, _ := planRequest(t, writePlan(t, doc), "web")
+	if r.PullRequest == nil || r.PullRequest.Title != "{app} {image_tag}" {
+		t.Errorf("pull request %+v", r.PullRequest)
+	}
+	if r, _ := planRequest(t, writePlan(t, plan), "web"); r.PullRequest != nil {
+		t.Errorf("no proposal: %+v", r.PullRequest)
+	}
+}
+
+// The GitOps repository's forge proposes; a repository on disk has none.
+func TestProposer(t *testing.T) {
+	slug, p, err := proposer(&ci.Plain{}, "acme/gitops", "github.com")
+	if err != nil || slug != "acme/gitops" || p == nil {
+		t.Errorf("%q %v %v", slug, p, err)
+	}
+	if _, _, err := proposer(&ci.Plain{}, "/srv/gitops.git", "github.com"); err == nil {
+		t.Error("a repository on disk: want an error")
+	}
+	if _, _, err := proposer(&ci.Plain{}, "acme/gitops", "git.acme.io"); err == nil {
+		t.Error("a host of no known forge: want an error")
 	}
 }

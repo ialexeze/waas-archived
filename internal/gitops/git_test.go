@@ -227,3 +227,68 @@ func TestRepoURL(t *testing.T) {
 		t.Errorf("host: %s", got)
 	}
 }
+
+func TestSlug(t *testing.T) {
+	for _, tc := range []struct{ repo, host, slug, onHost string }{
+		{"acme/gitops", "", "acme/gitops", "github.com"},
+		{"acme/gitops", "git.acme.io", "acme/gitops", "git.acme.io"},
+		{"https://gitlab.com/acme/platform/gitops.git", "", "acme/platform/gitops", "gitlab.com"},
+		{"git@github.com:acme/gitops.git", "", "acme/gitops", "github.com"},
+	} {
+		slug, onHost, ok := Slug(tc.repo, tc.host)
+		if !ok || slug != tc.slug || onHost != tc.onHost {
+			t.Errorf("%s: %q %q %v", tc.repo, slug, onHost, ok)
+		}
+	}
+	if _, _, ok := Slug("/srv/gitops", ""); ok {
+		t.Error("a repository on disk has no forge")
+	}
+}
+
+// A delivery's own branch is pushed over, never the GitOps branch, and a
+// later shallow checkout of that branch reads it.
+func TestPushBranchAndReadBranch(t *testing.T) {
+	ctx := context.Background()
+	origin, clone := repo(t)
+	g := Git{Dir: clone, Author: me}
+	setTag(t, clone, "api", "b")
+	if _, err := g.Commit(ctx, "values.yaml", "production: Update api to b"); err != nil {
+		t.Fatal(err)
+	}
+	if err := g.PushBranch(ctx, "waas/production/api"); err != nil {
+		t.Fatal(err)
+	}
+
+	later, err := Clone(ctx, origin, "", "main", filepath.Join(t.TempDir(), "later"), "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	later.Author = me
+	raw, ok, err := later.ReadBranch(ctx, "waas/production/api", "values.yaml")
+	if err != nil || !ok || !strings.Contains(string(raw), "api:\n    tag: b") {
+		t.Errorf("the branch: %v %v\n%s", ok, err, raw)
+	}
+	main, _ := os.ReadFile(filepath.Join(later.Dir, "values.yaml"))
+	if !strings.Contains(string(main), "api:\n    tag: a") {
+		t.Errorf("main changed:\n%s", main)
+	}
+	if _, ok, err := later.ReadBranch(ctx, "waas/production/web", "values.yaml"); ok || err != nil {
+		t.Errorf("no such branch: %v %v", ok, err)
+	}
+	if _, ok, err := later.ReadBranch(ctx, "waas/production/api", "nope.yaml"); ok || err != nil {
+		t.Errorf("no such file: %v %v", ok, err)
+	}
+
+	// Pushed over: the branch holds the latest write alone.
+	setTag(t, later.Dir, "api", "c")
+	if _, err := later.Commit(ctx, "values.yaml", "production: Update api to c"); err != nil {
+		t.Fatal(err)
+	}
+	if err := later.PushBranch(ctx, "waas/production/api"); err != nil {
+		t.Fatal(err)
+	}
+	raw, _, _ = later.ReadBranch(ctx, "waas/production/api", "values.yaml")
+	if !strings.Contains(string(raw), "api:\n    tag: c") {
+		t.Errorf("pushed over:\n%s", raw)
+	}
+}

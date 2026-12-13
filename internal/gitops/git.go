@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	neturl "net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -180,4 +181,59 @@ func redact(err error, secrets ...string) error {
 		return err
 	}
 	return errors.New(msg)
+}
+
+// PushBranch pushes to branch on origin, over whatever it held: a branch
+// a delivery keeps to itself, its next write replacing the last.
+func (g Git) PushBranch(ctx context.Context, branch string) error {
+	if _, err := g.git(ctx, "push", "--force", "origin", "HEAD:refs/heads/"+branch); err != nil {
+		return fmt.Errorf("pushing to origin/%s: %w", branch, err)
+	}
+	return nil
+}
+
+// Slug is repo's path on its forge (owner/name, or a GitLab project's
+// path) and the forge's host: repo as RepoURL takes it, on host when it
+// names none. ok is false for a repository on disk.
+func Slug(repo, host string) (slug, onHost string, ok bool) {
+	u := RepoURL(repo, host)
+	switch {
+	case strings.Contains(u, "://"):
+		parsed, err := neturl.Parse(u)
+		if err != nil || parsed.Host == "" {
+			return "", "", false
+		}
+		slug, onHost = parsed.Path, parsed.Hostname()
+	case strings.Contains(u, "@") && strings.Contains(u, ":"):
+		at := u[strings.Index(u, "@")+1:]
+		onHost, slug, _ = strings.Cut(at, ":")
+	default:
+		return "", "", false
+	}
+	slug = strings.TrimSuffix(strings.Trim(slug, "/"), ".git")
+	return slug, onHost, slug != "" && strings.Contains(slug, "/")
+}
+
+// ReadBranch is file as branch on origin holds it; ok is false when origin
+// has no such branch, or the branch no such file.
+func (g Git) ReadBranch(ctx context.Context, branch, file string) (raw []byte, ok bool, err error) {
+	heads, err := g.git(ctx, "ls-remote", "--heads", "origin", "refs/heads/"+branch)
+	if err != nil {
+		return nil, false, fmt.Errorf("asking origin for %s: %w", branch, err)
+	}
+	if heads == "" {
+		return nil, false, nil
+	}
+	local := "refs/remotes/origin/" + branch
+	if _, err := g.git(ctx, "fetch", "--quiet", "--depth", "1", "origin", "+refs/heads/"+branch+":"+local); err != nil {
+		return nil, false, fmt.Errorf("fetching %s: %w", branch, err)
+	}
+	r, err := command.Run(ctx, command.Command{Args: []string{"git", "show", local + ":" + file}, Dir: g.Dir})
+	if err != nil {
+		return nil, false, err
+	}
+	if r.ExitCode != 0 {
+		return nil, false, nil
+	}
+	return []byte(r.Stdout), true, nil
 }

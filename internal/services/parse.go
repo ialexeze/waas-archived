@@ -183,6 +183,7 @@ func checkEntry(o object) {
 	o.Texts("environments", "a list")
 	o.Bool("image")
 	o.Bool("write")
+	parsePullRequest(o, "pull_request")
 	parseProject(o, "project")
 	parseBuild(o, "build")
 	parseValues(o, "values")
@@ -204,6 +205,7 @@ func parseRepositories(root object) map[string]Entry {
 		}
 		d.Bool("image")
 		d.Bool("write")
+		parsePullRequest(d, "pull_request")
 		parseProject(d, "project")
 		parseBuild(d, "build")
 		parseValues(d, "values")

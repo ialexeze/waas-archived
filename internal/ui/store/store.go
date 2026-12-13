@@ -59,11 +59,16 @@ type Store interface {
 	// Count is how many records f matches, ignoring its Limit and Offset.
 	Count(ctx context.Context, f Filter) (int, error)
 	// Current is each environment's latest successful delivery of each
-	// service: what it runs now, as far as WaaS knows.
+	// service: what it runs now, as far as WaaS knows. A proposed delivery
+	// runs nothing until its pull request is merged, so it isn't one.
 	Current(ctx context.Context) ([]Record, error)
 	// Ping reports whether the store can be reached.
 	Ping(ctx context.Context) error
 }
+
+// Proposed is the outcome of a delivery whose write waits in a pull
+// request.
+const Proposed = "proposed"
 
 var (
 	_ Store = (*Memory)(nil)
@@ -112,6 +117,9 @@ func (m *Memory) Current(ctx context.Context) ([]Record, error) {
 	seen := map[[2]string]bool{}
 	var out []Record
 	for _, r := range all {
+		if r.Outcome == Proposed {
+			continue
+		}
 		k := [2]string{r.Environment, r.Service}
 		if !seen[k] {
 			seen[k] = true

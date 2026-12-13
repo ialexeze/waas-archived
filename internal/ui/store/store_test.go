@@ -93,6 +93,22 @@ func contract(t *testing.T, s Store) {
 		places = append(places, r.Environment+"/"+r.Service+"@"+r.At.Format("15:04"))
 	}
 	assert.Equal(t, []string{"production/api@09:30", "staging/api@07:00", "staging/web@09:00"}, places)
+
+	// A proposed delivery is listed, and runs nothing yet: production's api
+	// is still the one before it.
+	proposed := rec("production", "api", "success", 10*time.Minute)
+	proposed.Outcome = Proposed
+	_, err = s.Add(ctx, proposed)
+	require.NoError(t, err)
+	listed, err := s.List(ctx, Filter{Environment: "production"})
+	require.NoError(t, err)
+	assert.Len(t, listed, 2)
+	cur, err = s.Current(ctx)
+	require.NoError(t, err)
+	for _, r := range cur {
+		assert.NotEqual(t, Proposed, r.Outcome, "%s/%s", r.Environment, r.Service)
+	}
+	assert.Len(t, cur, 3)
 }
 
 func TestMemory(t *testing.T) { contract(t, &Memory{}) }
@@ -122,7 +138,7 @@ func TestPostgres(t *testing.T) {
 	defer again.Close()
 	all, err := again.List(ctx, Filter{})
 	require.NoError(t, err)
-	assert.Len(t, all, 4)
+	assert.Len(t, all, 5, "what the contract added")
 }
 
 func TestOpen_Unreachable(t *testing.T) {

@@ -193,7 +193,11 @@ func gitopsSummary(entries services.Entries) string {
 		if err != nil {
 			continue
 		}
-		fmt.Fprintf(&b, "| `%s` | `%s` | `%s` | %s |\n", e.Name(), t.Path, dotted(t.Key), writes(t))
+		how := writes(t)
+		if pr, _ := e.PullRequest(); pr != nil {
+			how += ", in a pull request"
+		}
+		fmt.Fprintf(&b, "| `%s` | `%s` | `%s` | %s |\n", e.Name(), t.Path, dotted(t.Key), how)
 	}
 	return b.String()
 }

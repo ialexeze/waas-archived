@@ -57,6 +57,7 @@ environments:
 | `domain` | completes each service's values key, `<name>-<domain>` (the name alone when empty) |
 | `deliver_on` | which pushes to `branch` deliver; this environment's own wins over `metadata.deliver_on` |
 | `values` | where images are written in this environment ([Where the image is written](#where-the-image-is-written)) |
+| `pull_request` | write this environment's images through pull requests ([Writing through a pull request](#writing-through-a-pull-request)) |
 
 The order is the promotion path: an environment can promote the image the one before it built. A repository whose branches differ maps its own in `repositories.<repository>.branches`, an object of branch to environment (`{ develop: staging, main: production }`); it replaces the file's branches for that repository.
 
@@ -101,6 +102,7 @@ One entry per service:
 | `image` | `false` | `true`: deliver the image its Dockerfile names, instead of building ([Importing an image](#importing-an-image)) |
 | `verify` | none | with `image`: how the image's own signature is checked before it's imported |
 | `write` | `true` | `false`: push and sign the image only, and write it nowhere ([Writing nothing](#writing-nothing)) |
+| `pull_request` | the environment's | write the image through a pull request, not a push ([Writing through a pull request](#writing-through-a-pull-request)); `false` pushes |
 | `promote` | the environment before, the same service | where its image is promoted from, or `false` to always build ([Promotion](#promotion)) |
 | `tests` | none | the service's tests ([Tests](#tests)) |
 | `values` | the environment's | where its image is written |
@@ -206,13 +208,53 @@ A layer that sets `image` replaces the one below it whole:
 - The push rebases on whatever was pushed meanwhile, and retries; a rebase that conflicts stops, since another run wrote the same field.
 - A re-run changes nothing when every field already holds this run's image.
 
+## Writing through a pull request
+
+Some writes should wait for a person even after every check passed: production, or Vault and Keycloak, whatever their environment. `pull_request` writes the image the same way, to the same field, but in a pull request (in GitLab, a merge request) into the GitOps branch instead of a push to it.
+
+```yaml
+metadata:
+  environments:
+    - { name: staging, branch: dev }
+    - { name: production, branch: main, pull_request: {} }
+
+services:
+  - { name: api }                    # production: a pull request
+  - { name: worker, pull_request: false }   # production: pushed
+  - name: vault
+    image: true
+    pull_request:
+      title: "{environment}: Vault {image_tag}"
+      description: "Read the upgrade notes before merging."
+```
+
+It's set in layers, as `values` is: the environment's, the repository's, then the entry's, each field over the one before. `{}` takes the defaults, and `false` on a layer pushes again.
+
+| Field | Default | What it is |
+|---|---|---|
+| `title` | `{environment}: Update {service} to {image_tag}`, the commit's message | the pull request's title |
+| `description` | how the image came and what it is: ``Built and signed `<image>`.``, ``Promoted from staging and signed …``, ``Imported …`` | the text above the summary |
+
+`title` and `description` take `{app}` (the values file's name, `backend` for `backend.yaml`), `{environment}`, `{service}` (the delivery name, `<name>-<domain>`) and `{image_tag}`.
+
+- **One branch per service and environment:** the write goes to `waas/<environment>/<service>`, pushed over whatever it held, and the pull request is from it. A later delivery of another image before it's merged replaces the change and updates that pull request, its title and body included; once it's merged or closed, the next one opens a new one.
+- **A re-run is unchanged while it waits:** when that branch holds this run's image (or the one it would promote) and its pull request is open, the delivery builds, copies and proposes nothing, and links the pull request.
+- **The body is the delivery's summary:** the description (by default, the line saying the image was built, promoted or imported), then the same table as the run's summary (the image, the commit, how it was built, promoted or imported, the values file) and the policy's findings, the image scan's among them.
+- **The forge is the GitOps repository's:** github.com, gitlab.com, or the server of the CI the delivery runs in (GitHub Enterprise or a GitLab instance). `gitops.repo` must name a repository there. `$GIT_TOKEN`, which pushes, opens it too, so it needs to be allowed to open pull requests (on GitHub, `pull-requests: write`).
+- **Promotion waits for the merge:** a later environment promotes what the GitOps branch holds, so an image still in a pull request isn't promoted yet.
+- **The result says proposed:** the outcome is `proposed`, and `pull-request` is the pull request's page ([outputs](outputs.md#waas-deliver)). The run's summary and the notice link it, and leave out the live deployment's link. The WaaS UI lists it as proposed, and keeps showing what the environment ran before it as current.
+- **Not with `write: false`:** that writes nothing, so there's nothing to propose.
+
 ## Writing nothing
 
 When something else writes the tag, such as a Terraform stack that pins the version, or a tool of your own that takes it from the delivery's result, `write: false` delivers the image without the GitOps repository. It's built, or imported, tested, scanned, pushed, signed and its SBOM attested, the same as any other; the delivery ends there.
 
 ```yaml
-- { name: waas-ui, image: true, write: false }
+- { name: worker, write: false }                  # built from your code
+- { name: waas-ui, image: true, write: false }    # an image imported
 ```
+
+`write: false` is the same on a built service and an [imported](#importing-an-image) one.
 
 - **Unchanged means the registry holds it:** a delivery whose image is at `<registry>/<name>-<domain>:<tag>` already does nothing. An import's tag is its Dockerfile's, so it's delivered once per version; a build's is the run's, so every run builds.
 - **It's never promoted:** no tag of it is written to promote from, so each environment builds or imports its own. It sets no `promote` of its own, and no other service's `promote.service` names it.

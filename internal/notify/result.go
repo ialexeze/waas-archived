@@ -18,8 +18,8 @@ import (
 type Result struct {
 	Service     string `json:"service"`
 	Environment string `json:"environment"`
-	// Outcome is unchanged, promoted or built; "" when the
-	// deliver failed before it knew.
+	// Outcome is unchanged, promoted, built, imported or proposed; "" when
+	// the deliver failed before it knew.
 	Outcome string `json:"outcome"`
 	// Status is success or failure.
 	Status string `json:"status"`
@@ -49,10 +49,10 @@ func ReadOne(file string) (Result, error) {
 	return r, nil
 }
 
-// Changed is whether the delivery changed what runs: it built, imported or
-// promoted.
+// Changed is whether the delivery changed something: it built, imported or
+// promoted, or proposed a change in a pull request.
 func (r Result) Changed() bool {
-	return r.Outcome == "built" || r.Outcome == "imported" || r.Outcome == "promoted"
+	return r.Outcome == "built" || r.Outcome == "imported" || r.Outcome == "promoted" || r.Outcome == "proposed"
 }
 
 // Line is r as a line of a notice.

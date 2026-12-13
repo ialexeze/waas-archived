@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/rollwright/waas/internal/dashboard"
+	"github.com/rollwright/waas/internal/policy"
 )
 
 // Row is a delivery, as its summary shows it.
@@ -44,6 +45,48 @@ func Summary(r Row) string {
 	}
 	b.WriteString(Links(r.Links))
 	return b.String()
+}
+
+// maxBody is the most a pull request's body holds: GitHub takes 65536
+// characters, and a body near it is cut, with the run linked.
+const maxBody = 60000
+
+// PullRequestBody is a proposed delivery's pull request: description, else
+// what happened (DefaultDescription), then the delivery's summary and its
+// policy's findings, the image scan's among them; cut to maxBody, pointing
+// at runURL for the rest.
+func PullRequestBody(description string, r Row, findings []policy.Finding, runURL string) string {
+	if description == "" {
+		description = DefaultDescription(r)
+	}
+	var b strings.Builder
+	b.WriteString(description)
+	b.WriteString("\n\n")
+	b.WriteString(Summary(r))
+	if s := policy.Summary(findings); s != "" {
+		b.WriteString("\n")
+		b.WriteString(s)
+	}
+	body := b.String()
+	if len(body) <= maxBody {
+		return body
+	}
+	more := "\n\n…cut: the run's summary has the rest."
+	if runURL != "" {
+		more = "\n\n…cut: [the run's summary](" + runURL + ") has the rest."
+	}
+	return body[:strings.LastIndex(body[:maxBody], "\n")] + more
+}
+
+// DefaultDescription is a pull request's description when none is set: how
+// the image came, built, promoted or imported, and the image: "Built and
+// signed `reg/api-production:build-9-sha-0bf6e22`."
+func DefaultDescription(r Row) string {
+	how := r.Result
+	if how == "" {
+		return "`" + r.Image + "`"
+	}
+	return strings.ToUpper(how[:1]) + how[1:] + " `" + r.Image + "`."
 }
 
 // Links are links as summary lines, **<label>:** [<text>](<url>), after a

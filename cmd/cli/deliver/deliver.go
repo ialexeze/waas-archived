@@ -17,6 +17,7 @@ import (
 	"github.com/rollwright/waas/internal/dashboard"
 	dl "github.com/rollwright/waas/internal/deliver"
 	"github.com/rollwright/waas/internal/env"
+	"github.com/rollwright/waas/internal/forge"
 	"github.com/rollwright/waas/internal/gitops"
 	"github.com/rollwright/waas/internal/metrics"
 	"github.com/rollwright/waas/internal/notify"
@@ -46,8 +47,9 @@ func Command(getCI func() ci.Context) *cobra.Command {
 		Use:   "deliver",
 		Short: "deliver one service of a plan: promote or build, sign, and write it to the GitOps repository",
 		Long: `Delivers one service of a plan: promotes or builds its image, tests it,
-pushes and signs it, then writes it to the GitOps repository; for a service
-with write: false, it stops once the image is pushed and signed.`,
+pushes and signs it, then writes it to the GitOps repository, or, for a
+service with pull_request, proposes the write in a pull request; for a
+service with write: false, it stops once the image is pushed and signed.`,
 		Example: `  waas deliver --plan plan.json --service api --result results/api.json`,
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -70,6 +72,7 @@ with write: false, it stops once the image is pushed and signed.`,
 				{"image-tag", res.Image.Tag},
 				{"image", res.Shown},
 				{"file", res.File},
+				{"pull-request", res.PullRequest},
 			}
 			if oerr := c.Output(outs...); oerr != nil {
 				err = errors.Join(err, oerr)
@@ -84,7 +87,11 @@ with write: false, it stops once the image is pushed and signed.`,
 			r := notify.Result{Service: f.r.Service, Environment: f.r.Environment, Outcome: string(res.Outcome), Status: status,
 				Image: res.Shown, Tag: tag, Duration: int(res.Duration.Seconds()),
 				PolicyWarnings: policy.Count(append(f.findings, res.Findings...), policy.Warn)}
-			if d := s.Dashboards; d != nil && d.GitOps != nil {
+			if res.PullRequest != "" {
+				r.Links = append(r.Links, dashboard.Link{Label: "Pull request", Text: f.r.Service + " in " + f.r.Environment, URL: res.PullRequest})
+			}
+			// Proposed, nothing is deployed yet: no live deployment.
+			if d := s.Dashboards; d != nil && d.GitOps != nil && res.PullRequest == "" {
 				if l, ok := dashboard.Live(d.GitOps.Name, d.GitOps.URL, f.r.Environment, res.File, f.r.Service); ok {
 					r.Links = append(r.Links, l)
 				}
@@ -201,8 +208,28 @@ func run(cmd *cobra.Command, c ci.Context, f *flags, l config.Layers) (dl.Result
 	}
 	defer done()
 	d.GitOpsDir, d.Git = g.Dir, g
+	if r.PullRequest != nil {
+		if r.GitOpsRepository, d.Proposer, err = proposer(c, src.Repo, host); err != nil {
+			return dl.Result{}, s, fmt.Errorf("deliver: pull_request: %w", err)
+		}
+	}
 	res, err := dl.Run(ctx, *r, d)
 	return res, s, err
+}
+
+// proposer is the GitOps repository's path on its forge, and what opens a
+// pull request there, signed in with $GIT_TOKEN, the token that pushes.
+func proposer(c ci.Context, repo, host string) (string, forge.Proposer, error) {
+	slug, onHost, ok := gitops.Slug(repo, host)
+	if !ok {
+		return "", nil, fmt.Errorf("gitops.repo %q is not a repository on a forge", repo)
+	}
+	f, err := ci.ForgeFor(c, onHost)
+	if err != nil {
+		return "", nil, err
+	}
+	p, err := forge.New(f.Name, f.API, env.Get(env.GitToken, ""))
+	return slug, p, err
 }
 
 // runner runs the tests, reporting to the CI.

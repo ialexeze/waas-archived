@@ -30,6 +30,7 @@ const (
 	fieldDeliveryName = "delivery_name"
 	fieldPromotion    = "promotion"
 	fieldGitOps       = "gitops"
+	fieldProposal     = "proposal"
 	fieldAction       = "action"
 	fieldCurrent      = "current"
 	fieldNext         = "next"
