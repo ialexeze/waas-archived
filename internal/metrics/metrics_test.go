@@ -24,7 +24,7 @@ func TestRecord(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	d := Delivery{Environment: "staging", Service: "api-staging", ServiceType: "dotnet", Status: "success",
+	d := Delivery{Environment: "staging", Service: "api-staging", Status: "success",
 		Duration: 42, Timestamp: Stamp(time.Date(2026, 12, 8, 9, 30, 0, 1000, time.UTC)), Commit: Short("abcdef0123"),
 		Author: "dev", Message: "Fix: \"quotes\"\nand lines", RunURL: "https://ci/run/9", ImageTag: "build-3-sha-abcdef0",
 		RunID: "9", TriggeredBy: "dev"}
@@ -38,7 +38,7 @@ func TestRecord(t *testing.T) {
 	if key != "Bearer k3y" || path != "/hooks/deliveries" {
 		t.Fatalf("key %q path %q", key, path)
 	}
-	want := map[string]any{"environment": "staging", "service": "api-staging", "service_type": "dotnet",
+	want := map[string]any{"environment": "staging", "service": "api-staging",
 		"status": "success", "duration_seconds": float64(42), "timestamp": "2026-12-08T09:30:00.000001",
 		"commit_hash": "abcdef0", "commit_author": "dev", "commit_message": "Fix: \"quotes\"\nand lines",
 		"run_url": "https://ci/run/9", "image_tag": "build-3-sha-abcdef0", "run_id": "9", "triggered_by": "dev"}
@@ -129,17 +129,12 @@ func TestLink(t *testing.T) {
 // Fill takes a delivery's result.
 func TestFill(t *testing.T) {
 	r := notify.Result{Service: "api-shop", Environment: "production", Outcome: "built", Status: "failure",
-		Tag: "build-3", Duration: 61, ServiceType: "backend"}
-	d := Delivery{Status: "success", ServiceType: "nx"}
+		Tag: "build-3", Duration: 61}
+	d := Delivery{Status: "success"}
 	Fill(&d, r)
 	want := Delivery{Service: "api-shop", Environment: "production", Outcome: "built", Status: "failure",
-		ImageTag: "build-3", Duration: 61, ServiceType: "backend"}
+		ImageTag: "build-3", Duration: 61}
 	if d != want {
 		t.Errorf("Fill:\n got %+v\nwant %+v", d, want)
-	}
-	d = Delivery{ServiceType: "nx"}
-	Fill(&d, notify.Result{})
-	if d.ServiceType != "nx" {
-		t.Errorf("an empty service type in the result changed it: %q", d.ServiceType)
 	}
 }

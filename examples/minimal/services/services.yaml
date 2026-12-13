@@ -11,10 +11,8 @@ metadata:
 repositories:
   shop-web:
     project: { type: nx, version: "22.x" }
-    service_type: frontend
   shop-api:
     project: { type: dotnet, version: "9.0.x" }
-    service_type: backend
     branches:
       develop: staging
       main: production

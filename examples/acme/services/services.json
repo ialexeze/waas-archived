@@ -7,7 +7,7 @@
       "\"name\" is what a service delivers as (the <name>-<domain> values key and image)",
       "requires and notes are optional, for the people reading this file: WaaS doesn't act on them. requires lists the platform services an entry needs; their wiring is in the GitOps values and ExternalSecrets",
       "\"repositories\" holds a repository's defaults, merged under each of its entries; an entry's own fields win, and \"project\" merges key by key",
-      "Build options per entry or repository: project {type, version, image, name (the Nx project, defaults to name), run (instead of the type's commands)}, build {dockerfile, target, context, args, secrets}, service_type, environments, promote (false, or {from, service})"
+      "Build options per entry or repository: project {type, version, image, name (the Nx project, defaults to name), run (instead of the type's commands)}, build {dockerfile, target, context, args, secrets}, environments, promote (false, or {from, service})"
     ],
     "maintainer": "platform-team",
     "default_environments": [
@@ -63,7 +63,6 @@
         "type": "dotnet",
         "version": "10.0.x"
       },
-      "service_type": "backend",
       "requires": [
         "mongodb"
       ]
@@ -72,8 +71,7 @@
       "project": {
         "type": "nx",
         "version": "24.18.x"
-      },
-      "service_type": "frontend"
+      }
     }
   },
   "services": [
@@ -127,7 +125,6 @@
     {
       "repository": "acme-identity",
       "name": "identity",
-      "service_type": "backend",
       "requires": [
         "postgres",
         "rabbitmq",
@@ -143,7 +140,6 @@
     {
       "repository": "acme-search",
       "name": "search",
-      "service_type": "backend",
       "project": "generic",
       "build": { "target": "api" },
       "requires": [
@@ -155,7 +151,6 @@
     {
       "repository": "acme-gateway",
       "name": "gateway",
-      "service_type": "backend",
       "project": "generic",
       "requires": [],
       "notes": "The reverse proxy in front of the APIs, on its own host gateway.acme.dev"
@@ -163,7 +158,6 @@
     {
       "repository": "acme-admin",
       "name": "adminapi",
-      "service_type": "backend",
       "project": "generic",
       "requires": [
         "postgres",
@@ -175,7 +169,6 @@
     {
       "repository": "acme-payments",
       "name": "payments",
-      "service_type": "backend",
       "project": "generic",
       "requires": [
         "mongodb"
@@ -185,7 +178,6 @@
     {
       "repository": "acme-orders",
       "name": "orders",
-      "service_type": "backend",
       "project": "generic",
       "requires": [
         "postgres"
@@ -195,7 +187,6 @@
     {
       "repository": "acme-promotions",
       "name": "promotions",
-      "service_type": "backend",
       "project": "generic",
       "requires": [
         "mongodb"
@@ -205,14 +196,12 @@
     {
       "repository": "acme-inventory",
       "name": "inventory",
-      "service_type": "backend",
       "project": "generic",
       "notes": "orders' /inventory/v1 (sandbox in staging); one replica: reservations are in memory"
     },
     {
       "repository": "acme-partner-api",
       "name": "partner-api",
-      "service_type": "backend",
       "project": {
         "type": "dotnet",
         "version": "10.0.x",
@@ -223,7 +212,6 @@
     {
       "repository": "acme-ledger",
       "name": "ledger",
-      "service_type": "backend",
       "project": "generic",
       "requires": [
         "postgres",

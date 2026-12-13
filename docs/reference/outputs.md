@@ -38,7 +38,7 @@ The plan is printed as JSON on stdout: its environment, and each service with wh
 
 ```json
 {"service": "api-staging", "environment": "staging", "outcome": "built", "status": "success",
- "image": "build-12-sha-0bf6e22", "tag": "build-12-sha-0bf6e22", "duration": 95, "service_type": "backend"}
+ "image": "build-12-sha-0bf6e22", "tag": "build-12-sha-0bf6e22", "duration": 95}
 ```
 
 | Field | What it is |
@@ -48,7 +48,6 @@ The plan is printed as JSON on stdout: its environment, and each service with wh
 | `outcome`, `status` | as the outputs |
 | `image`, `tag` | the tag delivered |
 | `duration` | how long it took, in seconds |
-| `service_type` | the services file's `service_type`, when set |
 | `policy_warnings` | how many of the policy's findings for the service warn; `notify` adds them up and says so in the notice |
 
 ## `waas notify`

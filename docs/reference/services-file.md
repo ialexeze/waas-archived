@@ -101,7 +101,6 @@ One entry per service:
 | `image` | `false` | `true`: deliver the image its Dockerfile names, instead of building ([Importing an image](#importing-an-image)) |
 | `verify` | none | with `image`: how the image's own signature is checked before it's imported |
 | `write` | `true` | `false`: push and sign the image only, and write it nowhere ([Writing nothing](#writing-nothing)) |
-| `service_type` | `unknown` | for the record and the notice, such as `backend` |
 | `promote` | the environment before, the same service | where its image is promoted from, or `false` to always build ([Promotion](#promotion)) |
 | `tests` | none | the service's tests ([Tests](#tests)) |
 | `values` | the environment's | where its image is written |

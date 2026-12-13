@@ -43,7 +43,6 @@ It signs in as `Authorization: Bearer`: `WAAS_API_KEY` when set, else `WAAS_API_
 {
   "environment": "staging",
   "service": "api-shop-staging",
-  "service_type": "backend",
   "status": "success",
   "outcome": "built",
   "duration_seconds": 95,

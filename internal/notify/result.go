@@ -28,8 +28,6 @@ type Result struct {
 	// seconds.
 	Tag      string `json:"tag,omitempty"`
 	Duration int    `json:"duration"`
-	// ServiceType is the service's type, for its record.
-	ServiceType string `json:"service_type,omitempty"`
 	// PolicyWarnings are how many of the policy's findings of the delivery
 	// warn: the plan's of the service, and its image scan's.
 	PolicyWarnings int `json:"policy_warnings,omitempty"`

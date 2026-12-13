@@ -14,7 +14,8 @@ type Postgres struct{ pool *pgxpool.Pool }
 
 // schema creates what the store needs; running it again changes nothing.
 // A database from before WaaS delivered has its records in "deployments":
-// that table, its sequence and indexes are renamed, the rows kept.
+// that table, its sequence and indexes are renamed, the rows kept. A
+// column WaaS no longer records is dropped.
 const schema = `
 DO $$
 BEGIN
@@ -30,7 +31,6 @@ CREATE TABLE IF NOT EXISTS deliveries (
 	at               timestamptz NOT NULL,
 	environment      text NOT NULL,
 	service          text NOT NULL,
-	service_type     text NOT NULL DEFAULT '',
 	status           text NOT NULL,
 	outcome          text NOT NULL DEFAULT '',
 	duration_seconds integer NOT NULL DEFAULT 0,
@@ -44,12 +44,13 @@ CREATE TABLE IF NOT EXISTS deliveries (
 	written_by       text NOT NULL DEFAULT '',
 	received_at      timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE deliveries DROP COLUMN IF EXISTS service_type;
 CREATE INDEX IF NOT EXISTS deliveries_at ON deliveries (at DESC);
 CREATE INDEX IF NOT EXISTS deliveries_place ON deliveries (environment, service, at DESC);
 `
 
 // columns are the columns a Record is read from, in scan order.
-const columns = `id, at, environment, service, service_type, status, outcome, duration_seconds,
+const columns = `id, at, environment, service, status, outcome, duration_seconds,
 	commit_hash, commit_author, commit_message, run_url, image_tag, run_id, triggered_by, written_by`
 
 // Open connects to the database at url and creates the table if it's
@@ -71,10 +72,10 @@ func (p *Postgres) Close() { p.pool.Close() }
 
 func (p *Postgres) Add(ctx context.Context, r Record) (Record, error) {
 	d := r.Delivery
-	err := p.pool.QueryRow(ctx, `INSERT INTO deliveries (at, environment, service, service_type, status, outcome,
+	err := p.pool.QueryRow(ctx, `INSERT INTO deliveries (at, environment, service, status, outcome,
 		duration_seconds, commit_hash, commit_author, commit_message, run_url, image_tag, run_id, triggered_by, written_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING id`,
-		r.At, d.Environment, d.Service, d.ServiceType, d.Status, d.Outcome, d.Duration, d.Commit, d.Author,
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING id`,
+		r.At, d.Environment, d.Service, d.Status, d.Outcome, d.Duration, d.Commit, d.Author,
 		d.Message, d.RunURL, d.ImageTag, d.RunID, d.TriggeredBy, r.WrittenBy).Scan(&r.ID)
 	if err != nil {
 		return Record{}, fmt.Errorf("storing the delivery: %w", err)
@@ -153,7 +154,7 @@ func (p *Postgres) query(ctx context.Context, q string, args ...any) ([]Record, 
 	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Record, error) {
 		var r Record
 		d := &r.Delivery
-		err := row.Scan(&r.ID, &r.At, &d.Environment, &d.Service, &d.ServiceType, &d.Status, &d.Outcome, &d.Duration,
+		err := row.Scan(&r.ID, &r.At, &d.Environment, &d.Service, &d.Status, &d.Outcome, &d.Duration,
 			&d.Commit, &d.Author, &d.Message, &d.RunURL, &d.ImageTag, &d.RunID, &d.TriggeredBy, &r.WrittenBy)
 		r.At = r.At.UTC()
 		return r, err

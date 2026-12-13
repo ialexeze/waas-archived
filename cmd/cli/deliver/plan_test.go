@@ -17,7 +17,7 @@ const plan = `{
   "deliver": true, "name": "production", "branch": "main", "domain": "shop", "build_configuration": "Release", "tag": "build-9-sha-0bf6e22",
   "promote_from": {"name": "staging", "branch": "dev", "domain": "shop-staging"},
   "services": [
-    {"name": "web", "project": {"type": "nx", "version": "20.x", "image": "mirror/node:20"}, "service_type": "frontend", "build": {"dockerfile": "web.Dockerfile", "target": "serve", "args": {"A": "1"}, "secrets": [{"id": "npm", "env": "NPM_TOKEN"}]},
+    {"name": "web", "project": {"type": "nx", "version": "20.x", "image": "mirror/node:20"}, "build": {"dockerfile": "web.Dockerfile", "target": "serve", "args": {"A": "1"}, "secrets": [{"id": "npm", "env": "NPM_TOKEN"}]},
      "delivery_name": "web-shop",
      "action": "build", "current": "build-8-sha-1111111", "next": "build-9-sha-0bf6e22",
      "gitops": {"path": "environment/production", "key": ".services.web-shop"},

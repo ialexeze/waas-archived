@@ -35,8 +35,6 @@ type flags struct {
 	insecure                         bool
 	// r is the delivery, from the plan.
 	r dl.Request
-	// serviceType is the service's, for the result's record.
-	serviceType string
 	// findings are the plan's policy findings of the service.
 	findings []policy.Finding
 }
@@ -84,7 +82,7 @@ with write: false, it stops once the image is pushed and signed.`,
 				err = errors.Join(err, perr)
 			}
 			r := notify.Result{Service: f.r.Service, Environment: f.r.Environment, Outcome: string(res.Outcome), Status: status,
-				Image: res.Shown, Tag: tag, Duration: int(res.Duration.Seconds()), ServiceType: f.serviceType,
+				Image: res.Shown, Tag: tag, Duration: int(res.Duration.Seconds()),
 				PolicyWarnings: policy.Count(append(f.findings, res.Findings...), policy.Warn)}
 			if d := s.Dashboards; d != nil && d.GitOps != nil {
 				if l, ok := dashboard.Live(d.GitOps.Name, d.GitOps.URL, f.r.Environment, res.File, f.r.Service); ok {
@@ -127,7 +125,7 @@ with write: false, it stops once the image is pushed and signed.`,
 // seen; ok false when nowhere. A record that fails is reported, never
 // failing the delivery.
 func record(cmd *cobra.Command, c ci.Context, s metrics.Settings, r notify.Result) (dashboard.Link, bool) {
-	d := metrics.Delivery{ServiceType: "unknown"}
+	var d metrics.Delivery
 	metrics.Fill(&d, r)
 	link, recorded, err := s.WithSecrets().Record(cmd.Context(), c, d)
 	switch {
@@ -161,7 +159,7 @@ func run(cmd *cobra.Command, c ci.Context, f *flags, l config.Layers) (dl.Result
 	// The GitOps repository's waas.yaml, as the plan read it.
 	l.GitOps = p.Config
 	s = l.Merged()
-	f.findings, f.serviceType = entry.Findings(), entry.Text("service_type")
+	f.findings = entry.Findings()
 	if f.r, err = request(c, p, entry, f.service, s); err != nil {
 		return dl.Result{}, s, err
 	}

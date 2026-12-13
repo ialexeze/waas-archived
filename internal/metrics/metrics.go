@@ -22,7 +22,6 @@ import (
 type Delivery struct {
 	Environment string `json:"environment"`
 	Service     string `json:"service"`
-	ServiceType string `json:"service_type"`
 	// Status is success or failure.
 	Status string `json:"status"`
 	// Outcome is what the delivery did: built, promoted or unchanged; ""
@@ -44,14 +43,10 @@ type Delivery struct {
 }
 
 // Fill sets d from a delivery's result r (waas deliver --result): its
-// service, environment, status, image tag, duration and outcome, and its
-// service type when r has one.
+// service, environment, status, image tag, duration and outcome.
 func Fill(d *Delivery, r notify.Result) {
 	d.Service, d.Environment, d.Status = r.Service, r.Environment, r.Status
 	d.ImageTag, d.Duration, d.Outcome = r.Tag, r.Duration, r.Outcome
-	if r.ServiceType != "" {
-		d.ServiceType = r.ServiceType
-	}
 }
 
 // Stamp is t as a Delivery's Timestamp.
