@@ -82,19 +82,19 @@ The inputs of [`.github/workflows/delivery.yml`](../../.github/workflows/deliver
 | `dry-run` | `false` | plan, and deliver nothing |
 | `jig_version` | latest | the jig release for `jig` tests |
 
-The workflow runs `plan`, a `deliver` job per service that changes (each in the GitHub environment the plan names), then `notify`. Its jobs use the actions in [`.github/templates`](../../.github/templates): `plan`, `deliver` and `notify`, each a call of the CLI, for a copy of the workflow of your own. `setup-waas` installs the CLI that goes with its ref: a release's own at `@v1.2.3`, the latest at `@v1`, built from its checkout at a branch.
+The workflow runs `plan`, a `deliver` job per service that changes (each in the GitHub environment the plan names), then `notify`. Its jobs use the actions in [`templates/github`](../../templates/github): `plan`, `deliver` and `notify`, each a call of the CLI, for a copy of the workflow of your own. `setup-waas` installs the CLI that goes with its ref: a release's own at `@v1.2.3`, the latest at `@v1`, built from its checkout at a branch.
 
 ## GitLab variables
 
-The variables of [`gitlab/delivery.yml`](../../gitlab/delivery.yml) and [`gitlab/deliver.yml`](../../gitlab/deliver.yml). They are how the jobs run; what WaaS does is [`waas.yaml`](waas-file.md)'s, at the project's root (`gitops.repo`, `services.from`) and the GitOps repository's. Set them under `variables:` in `.gitlab-ci.yml`, or as the project's CI/CD variables; the secrets above are CI/CD variables, masked. On GitLab, the GitOps host is `$CI_SERVER_HOST` and its user `oauth2`, unless `waas.yaml` says otherwise.
+The variables of [`templates/gitlab/delivery.yml`](../../templates/gitlab/delivery.yml) and [`templates/gitlab/deliver.yml`](../../templates/gitlab/deliver.yml). They are how the jobs run; what WaaS does is [`waas.yaml`](waas-file.md)'s, at the project's root (`gitops.repo`, `services.from`) and the GitOps repository's. Set them under `variables:` in `.gitlab-ci.yml`, or as the project's CI/CD variables; the secrets above are CI/CD variables, masked. On GitLab, the GitOps host is `$CI_SERVER_HOST` and its user `oauth2`, unless `waas.yaml` says otherwise.
 
 | Variable | Default | What it is |
 |---|---|---|
-| `WAAS_GITLAB_INCLUDE` | the template's `gitlab/deliver.yml` | the file the child pipeline includes, defining `.waas-deliver` and `.waas-notify`, unless `waas.yaml`'s `gitlab.include` names others |
+| `WAAS_GITLAB_INCLUDE` | the template's `templates/gitlab/deliver.yml` | the file the child pipeline includes, defining `.waas-deliver` and `.waas-notify`, unless `waas.yaml`'s `gitlab.include` names others |
 | `WAAS_REGISTRY_LOGIN` | none | shell run before the plan and each delivery: the registry sign-in. Set it with `expand: false`, so each job expands it itself; the deliveries' copy is otherwise expanded in the trigger job, which has no `CI_JOB_TOKEN` ([`examples/gitlab`](../../examples/gitlab/.gitlab-ci.yml)) |
 | `WAAS_ID_TOKEN_AUDIENCE` | `$CI_SERVER_URL` | the audience of `WAAS_ID_TOKEN`, the job's OIDC token |
 | `WAAS_API_AUDIENCE` | `waas-ui` | the audience of `WAAS_API_ID_TOKEN`, for a record without `WAAS_API_KEY` |
 | `WAAS_DELIVER_IMAGE` | `docker:cli` | the delivery jobs' image; projects build in their toolchain's image on the `docker:dind` service |
 | `WAAS_IMAGE` | `docker:cli` | the plan and notify jobs' image: `sh`, or `apk` to add curl, git, jq and cosign |
 | `WAAS_VERSION` | `latest` | the waas release |
-| `WAAS_SOURCE` | `https://raw.githubusercontent.com/rollwright/waas/v0` | where `install.sh` and `gitlab/deliver.yml` are read: a fork, or a pinned ref |
+| `WAAS_SOURCE` | `https://raw.githubusercontent.com/rollwright/waas/v0` | where `install.sh` and `templates/gitlab/deliver.yml` are read: a fork, or a pinned ref |

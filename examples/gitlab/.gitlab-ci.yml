@@ -9,7 +9,7 @@
 # from GitLab, set metadata.signing.keyless's identity and issuer to GitLab's
 # (https://gitlab.com), or a promotion can't verify an image and builds it.
 include:
-  - remote: https://raw.githubusercontent.com/rollwright/waas/v0/gitlab/delivery.yml
+  - remote: https://raw.githubusercontent.com/rollwright/waas/v0/templates/gitlab/delivery.yml
 
 # Only run on pushes to main and dev. Edit the branch names below to suit your use case.
 workflow:

@@ -63,7 +63,7 @@ The plan is printed as JSON on stdout: its environment, and each service with wh
 
 ```yaml
 include:
-  - remote: "https://raw.githubusercontent.com/rollwright/waas/v0/gitlab/deliver.yml"
+  - remote: "https://raw.githubusercontent.com/rollwright/waas/v0/templates/gitlab/deliver.yml"
 stages: [deliver, notify]
 "deliver api":
   extends: .waas-deliver
@@ -80,4 +80,4 @@ notify:
 
 - A job `deliver <name>` per service that changes, extending `.waas-deliver` with `WAAS_PLAN_SERVICE` set to the service's name in the plan; then one `notify`, extending `.waas-notify`, after them all with their artifacts (the result files), and `WAAS_EXPECT` set to what each delivers as, for `notify --expect`.
 - With nothing to deliver, one job says so and the pipeline passes.
-- `--gitlab-include` names what is included, repeated for more: a URL, or an include entry as JSON (`{"project": "acme/ci", "file": "delivery.yml"}`). The files must define `.waas-deliver` and `.waas-notify`. [`gitlab/deliver.yml`](../../gitlab/deliver.yml) is WaaS's; a copy of your own may deliver differently, as long as it runs `waas deliver --plan plan.json --service "$WAAS_PLAN_SERVICE"`.
+- `--gitlab-include` names what is included, repeated for more: a URL, or an include entry as JSON (`{"project": "acme/ci", "file": "delivery.yml"}`). The files must define `.waas-deliver` and `.waas-notify`. [`templates/gitlab/deliver.yml`](../../templates/gitlab/deliver.yml) is WaaS's; a copy of your own may deliver differently, as long as it runs `waas deliver --plan plan.json --service "$WAAS_PLAN_SERVICE"`.

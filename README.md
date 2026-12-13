@@ -143,7 +143,7 @@ workflow:
   rules:
     - if: $CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "dev"
 include:
-  - remote: https://raw.githubusercontent.com/rollwright/waas/v0/gitlab/delivery.yml
+  - remote: https://raw.githubusercontent.com/rollwright/waas/v0/templates/gitlab/delivery.yml
 ```
 
 ```yaml
