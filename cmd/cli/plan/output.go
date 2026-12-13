@@ -108,17 +108,18 @@ func totalsLine(p *services.Plan) string {
 }
 
 // change is one service's line: what it holds now, what it will hold, and
-// how.
-func change(e services.Entry) (action, now, then string) {
+// how. An unchanged one holds what it holds, unless a pull request proposes
+// its next image already: then that, and the pull request.
+func change(e services.Entry) (action, now, then, waiting string) {
 	c := e.Change()
-	action, now, then = c.Action, c.Current, c.Next
+	action, now, then, waiting = c.Action, c.Current, c.Next, c.PullRequest
 	if now == "" {
 		now = "nothing"
 	}
-	if action == services.Unchanged {
+	if action == services.Unchanged && waiting == "" {
 		then = ""
 	}
-	return action, now, then
+	return action, now, then, waiting
 }
 
 // planChanges is an online plan for the log: a line per service, marked +
@@ -127,10 +128,13 @@ func planChanges(p *services.Plan) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "\nPlan for %s:\n", p.Name)
 	for _, e := range p.Services {
-		action, now, then := change(e)
+		action, now, then, waiting := change(e)
 		how := action
 		if from, _ := e.PromotesFrom(); action == services.Promote && from != nil {
 			how += " from " + from.Environment
+		}
+		if waiting != "" {
+			how += ", proposed: " + waiting
 		}
 		if then == "" {
 			fmt.Fprintf(&b, "  %s %s: %s (%s)\n", marks[action], e.Name(), now, how)
@@ -155,9 +159,12 @@ func changesSummary(p *services.Plan) string {
 	var b strings.Builder
 	b.WriteString("\n### Changes\n\n| Status | Service | Now | Then |\n|---|---|---|---|\n")
 	for _, e := range p.Services {
-		action, now, then := change(e)
+		action, now, then, waiting := change(e)
 		if then == "" {
 			then = now // unchanged: it runs what it runs now
+		}
+		if waiting != "" {
+			action = "[proposed](" + waiting + ")"
 		}
 		cell := func(s string) string {
 			if s == "" {

@@ -603,9 +603,10 @@ func land(ctx context.Context, r Request, d Deps, file string, doc *gitops.Doc, 
 }
 
 // proposedAlready is the image an open pull request of the delivery's own
-// branch proposes already, with its page: this run's (img), or the one it
-// would promote. nil when the branch holds neither, or no pull request from
-// it is open (merged or closed: this run proposes again).
+// branch proposes already, with its page: this run's (img), the one it
+// would promote, or, for a build with Paths, one built from them as they
+// are at r.Commit. nil when the branch holds none of them, or no pull
+// request from it is open (merged or closed: this run proposes again).
 func proposedAlready(ctx context.Context, r Request, d Deps, file string, p gitops.Paths, img gitops.Image) (*gitops.Image, string, error) {
 	raw, ok, err := d.Git.ReadBranch(ctx, r.branch(), file)
 	if err != nil || !ok {
@@ -620,6 +621,9 @@ func proposedAlready(ctx context.Context, r Request, d Deps, file string, p gito
 		if from, _ := promotable(ctx, r, d); from != nil {
 			candidates = append(candidates, gitops.Image{Tag: from.Tag, Repository: r.Repository})
 		}
+	}
+	if built, _ := builtAlready(ctx, r, d, doc, p); built != nil {
+		candidates = append(candidates, *built)
 	}
 	for _, c := range candidates {
 		if held, err := gitops.Holds(doc, p, c); err != nil || !held {

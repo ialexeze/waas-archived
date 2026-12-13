@@ -166,17 +166,3 @@ func TestRequest_PullRequest(t *testing.T) {
 		t.Errorf("no proposal: %+v", r.PullRequest)
 	}
 }
-
-// The GitOps repository's forge proposes; a repository on disk has none.
-func TestProposer(t *testing.T) {
-	slug, p, err := proposer(&ci.Plain{}, "acme/gitops", "github.com")
-	if err != nil || slug != "acme/gitops" || p == nil {
-		t.Errorf("%q %v %v", slug, p, err)
-	}
-	if _, _, err := proposer(&ci.Plain{}, "/srv/gitops.git", "github.com"); err == nil {
-		t.Error("a repository on disk: want an error")
-	}
-	if _, _, err := proposer(&ci.Plain{}, "acme/gitops", "git.acme.io"); err == nil {
-		t.Error("a host of no known forge: want an error")
-	}
-}

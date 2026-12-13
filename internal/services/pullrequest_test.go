@@ -143,3 +143,16 @@ services:
 		t.Errorf("want titel refused: %v", err)
 	}
 }
+
+// A plan says whether some service proposes, and carries the pull request
+// an unchanged one waits in.
+func TestPlan_Proposes(t *testing.T) {
+	waiting := Entry{"name": "vault", fieldProposal: map[string]any{}}
+	waiting.SetChange(Change{Action: Unchanged, Current: "a", Next: "b", PullRequest: "https://forge/pull/1"})
+	if c := waiting.Change(); c.PullRequest != "https://forge/pull/1" || c.Next != "b" {
+		t.Errorf("change %+v", c)
+	}
+	if !(&Plan{Services: []Entry{{"name": "x"}, waiting}}).Proposes() || (&Plan{Services: []Entry{{"name": "x"}}}).Proposes() {
+		t.Error("Proposes")
+	}
+}

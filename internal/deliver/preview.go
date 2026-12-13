@@ -21,7 +21,8 @@ type Change struct {
 
 // Preview is what Run would do with r, decided the way Run decides it but
 // only reading: the values, the source environment's values and the
-// commits, or, for NoWrite, the registry. A promotion previewed may still
+// commits, an open pull request's branch (with a Proposer), or, for
+// NoWrite, the registry. A promotion previewed may still
 // build, when its image can't be copied or verified.
 func Preview(ctx context.Context, r Request, d Deps) (Change, error) {
 	if err := r.checkNoWrite(); err != nil {
@@ -40,6 +41,17 @@ func Preview(ctx context.Context, r Request, d Deps) (Change, error) {
 	if doc != nil {
 		if cur, err := gitops.Read(doc, p); err == nil && (cur.Tag != "" || cur.Repository != "") {
 			c.Current = cur.Shown(shown)
+		}
+	}
+	if r.PullRequest != nil && d.Proposer != nil {
+		img := gitops.Image{Tag: r.Tag, Repository: r.Repository}
+		held, u, err := proposedAlready(ctx, r, d, file, p, img)
+		if err != nil {
+			return c, err
+		}
+		if held != nil {
+			c.Action, c.Next, c.PullRequest = services.Unchanged, held.Shown(shown), u
+			return c, nil
 		}
 	}
 	if r.Promote != nil {
@@ -94,6 +106,10 @@ type Online struct {
 	// Root is the repository's checkout, where an imported service's
 	// Dockerfile is read; "" the working directory.
 	Root string
+	// GitOpsRepository is the GitOps repository's path on its forge, and
+	// GitRef its branch, for a service written through a pull request:
+	// with Deps.Proposer, its open one is found.
+	GitOpsRepository, GitRef string
 	// Deps are the GitOps checkout and its git, the registry, and the
 	// commit comparison promotion decides with.
 	Deps Deps
@@ -148,8 +164,8 @@ func PlanOnline(ctx context.Context, p *services.Plan, o Online) error {
 }
 
 // requestFor is what delivering e would ask, as far as deciding it needs:
-// its values key, where it's written, its image, its paths, and where it
-// promotes from.
+// its values key, where it's written and whether through a pull request,
+// its image, its paths, and where it promotes from.
 func requestFor(p *services.Plan, e services.Entry, o Online) (Request, error) {
 	name := e.DeliveryName()
 	registry := strings.TrimSuffix(o.Registry, "/")
@@ -161,6 +177,10 @@ func requestFor(p *services.Plan, e services.Entry, o Online) (Request, error) {
 			return Request{}, fmt.Errorf("%s: gitops: %w", e.Name(), err)
 		}
 		r.Target = to
+		if r.PullRequest, err = e.PullRequest(); err != nil {
+			return Request{}, fmt.Errorf("%s: %w", e.Name(), err)
+		}
+		r.GitOpsRepository, r.GitRef = o.GitOpsRepository, o.GitRef
 	}
 	from, err := e.PromotesFrom()
 	if err != nil {

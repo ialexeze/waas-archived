@@ -141,6 +141,11 @@ func (p *Plan) Promotes() bool {
 	return slices.ContainsFunc(p.Services, Entry.promotes)
 }
 
+// Proposes says some service of the plan writes through a pull request.
+func (p *Plan) Proposes() bool {
+	return slices.ContainsFunc(p.Services, func(e Entry) bool { return e[fieldProposal] != nil })
+}
+
 // Compares says deciding the plan compares commits: some service promotes,
 // or has build.paths.
 func (p *Plan) Compares() bool {
