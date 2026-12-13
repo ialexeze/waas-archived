@@ -170,8 +170,9 @@ func TestPlanPush_Targets(t *testing.T) {
 		t.Errorf("gitops = %+v\nwant %+v", got, want)
 	}
 	// Promotion reads staging the way staging is written: the full image, in its file.
-	if got, want := web["gitops_from"], (Target{Path: "clusters/staging/apps.yaml", Key: `."services"."web-shop-stg"`, Ref: `."services"."web-shop-stg"."image"`}); !reflect.DeepEqual(got, want) {
-		t.Errorf("gitops_from = %+v\nwant %+v", got, want)
+	from, err := web.PromotesFrom()
+	if want := (Target{Path: "clusters/staging/apps.yaml", Key: `."services"."web-shop-stg"`, Ref: `."services"."web-shop-stg"."image"`}); err != nil || from.GitOps != want {
+		t.Errorf("promotion = %+v, %v\nwant gitops %+v", from, err, want)
 	}
 	// The matrix's entries are left as they were.
 	for _, e := range p.Matrix.All {
@@ -185,7 +186,7 @@ func TestPlanPush_Targets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, has := p.Services[0]["gitops_from"]; has {
-		t.Errorf("staging has gitops_from: %v", p.Services[0]["gitops_from"])
+	if from, err := p.Services[0].PromotesFrom(); from != nil || err != nil {
+		t.Errorf("staging promotes: %+v, %v", from, err)
 	}
 }

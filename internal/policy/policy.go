@@ -56,8 +56,11 @@ func (v OnViolation) Valid() bool {
 // BaseImages is the rule of the images a Dockerfile may build from.
 const BaseImages = "base_images"
 
+// Signing is the rule that images are signed.
+const Signing = "signing"
+
 // Rules are every rule's name, for exceptions to name.
-var Rules = []string{BaseImages, ImageScan}
+var Rules = []string{BaseImages, ImageScan, Signing}
 
 // DateLayout is how until is written: YYYY-MM-DD.
 const DateLayout = "2006-01-02"
@@ -68,7 +71,16 @@ type Policy struct {
 	OnViolation OnViolation    `json:"on_violation,omitempty"`
 	BaseImages  *BaseImageRule `json:"base_images,omitempty"`
 	ImageScan   *ImageScanRule `json:"image_scan,omitempty"`
+	Signing     *SigningRule   `json:"signing,omitempty"`
 	Exceptions  []Exception    `json:"exceptions,omitempty"`
+}
+
+// SigningRule is that every image delivered is signed, as waas.yaml's
+// deliver.signing says, which a repository's own waas.yaml could otherwise
+// leave out; with SBOM, that its SBOM is attested too.
+type SigningRule struct {
+	Rule
+	SBOM bool `json:"sbom,omitempty"`
 }
 
 // Rule is what every rule has: its own on_violation, and each

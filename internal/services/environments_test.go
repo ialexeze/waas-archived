@@ -11,9 +11,9 @@ import (
 const withEnvironments = `{
   "metadata": {
     "environments": [
-      {"name": "uat", "branch": "develop", "domain": "shop-uat", "build_configuration": "Debug"},
-      {"name": "staging", "branch": "release", "domain": "shop-stg", "build_configuration": "Release"},
-      {"name": "production", "branch": "main", "domain": "shop", "build_configuration": "Release"}
+      {"name": "uat", "branch": "develop", "domain": "shop-uat", "build": {"configuration": "Debug"}},
+      {"name": "staging", "branch": "release", "domain": "shop-stg", "build": {"configuration": "Release"}},
+      {"name": "production", "branch": "main", "domain": "shop", "build": {"configuration": "Release"}}
     ]
   },
   "repositories": {

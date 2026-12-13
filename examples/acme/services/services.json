@@ -7,28 +7,25 @@
       "\"name\" is what a service delivers as (the <name>-<domain> values key and image)",
       "requires and notes are optional, for the people reading this file: WaaS doesn't act on them. requires lists the platform services an entry needs; their wiring is in the GitOps values and ExternalSecrets",
       "\"repositories\" holds a repository's defaults, merged under each of its entries; an entry's own fields win, and \"project\" merges key by key",
-      "Build options per entry or repository: project {type, version, image}, service_type, directory, nx_project (defaults to name), dockerfile, docker_target, environments"
+      "Build options per entry or repository: project {type, version, image, name (the Nx project, defaults to name)}, build {dockerfile, target, context}, service_type, directory, environments, promote (false, or {from, service})"
     ],
     "maintainer": "platform-team",
     "default_environments": [
       "staging",
       "production"
     ],
-    "signing": {
-      "key": "gcpkms://projects/my-gcp-project/locations/global/keyRings/image-signing/cryptoKeys/images"
-    },
     "environments": [
       {
         "name": "staging",
         "branch": "dev",
         "domain": "acme-dev",
-        "build_configuration": "Release"
+        "build": { "configuration": "Release" }
       },
       {
         "name": "production",
         "branch": "main",
         "domain": "acme-prod",
-        "build_configuration": "Production"
+        "build": { "configuration": "Production" }
       }
     ]
   },
@@ -57,6 +54,7 @@
         "staging": { "on_violation": "warn" }
       }
     },
+    "signing": { "on_violation": "deny", "sbom": true },
     "exceptions": [
       { "service": "ledger", "rule": "base_images", "reason": "on .NET 8 until the ledger migration", "until": "2027-03-31" }
     ]
@@ -149,7 +147,7 @@
       "name": "search",
       "service_type": "backend",
       "project": "generic",
-      "docker_target": "api",
+      "build": { "target": "api" },
       "requires": [
         "postgres",
         "redis"

@@ -220,3 +220,36 @@ func TestCleanIgnoreFile(t *testing.T) {
 		}
 	}
 }
+
+// signing: the image is signed, and with sbom its SBOM attested too.
+func TestCheck_Signing(t *testing.T) {
+	today := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+	p := &Policy{Signing: &SigningRule{Rule: Rule{OnViolation: Deny}, SBOM: true},
+		Exceptions: []Exception{{Service: "legacy", Rule: Signing, Reason: "r", Until: "2027-06-30"}}}
+	for name, tc := range map[string]struct {
+		s    Subject
+		want string
+	}{
+		"signed with its SBOM": {Subject{Service: "api", Signed: true, SBOM: true}, ""},
+		"unsigned":             {Subject{Service: "api"}, "api: its image isn't signed"},
+		"no SBOM":              {Subject{Service: "api", Signed: true}, "api: its image is signed without its SBOM"},
+		"excused":              {Subject{Service: "legacy"}, ""},
+	} {
+		fs := p.Check(tc.s, today)
+		got := ""
+		if len(fs) > 0 {
+			got = fs[0].Message
+			if fs[0].Rule != Signing || fs[0].OnViolation != Deny {
+				t.Errorf("%s: %+v", name, fs[0])
+			}
+		}
+		if !strings.HasPrefix(got, tc.want) || (tc.want == "") != (got == "") {
+			t.Errorf("%s: %q, want %q", name, got, tc.want)
+		}
+	}
+	// Without sbom, signing alone meets it.
+	p.Signing.SBOM = false
+	if fs := p.Check(Subject{Service: "api", Signed: true}, today); len(fs) != 0 {
+		t.Errorf("signed, sbom not required: %+v", fs)
+	}
+}

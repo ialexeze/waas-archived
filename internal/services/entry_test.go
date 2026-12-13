@@ -10,8 +10,19 @@ func TestEntryAccessors(t *testing.T) {
 	if e.Name() != "api" || e.Repository() != "shop" || e.Text("service_type") != "web" || e.Text("count") != "" || e.Text("none") != "" {
 		t.Errorf("text: %v", e)
 	}
-	if e.Promotes() || !(Entry{}).Promotes() {
-		t.Error("promote: only an explicit false stops it")
+	if _, on := e.Promotion(); on {
+		t.Error("promote: false stops it")
+	}
+	if p, on := (Entry{}).Promotion(); !on || p != (Promotion{}) {
+		t.Error("unset: the environment before, the same service")
+	}
+	from := Entry{"promote": map[string]any{"from": "qa", "service": "api-v2"}}
+	if p, on := from.Promotion(); !on || p != (Promotion{From: "qa", Service: "api-v2"}) {
+		t.Errorf("promote object: %+v", p)
+	}
+	b := Entry{"build": map[string]any{"dockerfile": "api/Dockerfile", "target": "run", "context": "api"}, "project": map[string]any{"type": "nx", "name": "web"}}
+	if b.Build() != (ImageBuild{Dockerfile: "api/Dockerfile", Target: "run", Context: "api"}) || b.Project().Name != "web" {
+		t.Errorf("build %+v, project %+v", b.Build(), b.Project())
 	}
 	if (Entry{}).Change() != (Change{}) || (Entry{}).Preflighted() {
 		t.Error("an offline entry has no change")
@@ -39,8 +50,23 @@ func TestEntryTargets(t *testing.T) {
 	if got, err := read.GitOps(); err != nil || got != want {
 		t.Errorf("from JSON: %v, %v", got, err)
 	}
-	if _, err := read.GitOpsFrom(); err == nil {
-		t.Error("no gitops_from: an error")
+	if from, err := read.PromotesFrom(); from != nil || err != nil {
+		t.Errorf("no promotion: %+v, %v", from, err)
+	}
+
+	// The promotion reads back the same from a plan file; one missing its
+	// parts is an error.
+	src := PromotionSource{Environment: "staging", DeliveryName: "api-s", GitOps: want}
+	raw, _ = json.Marshal(Entry{"promotion": src})
+	read = Entry{}
+	if err := json.Unmarshal(raw, &read); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := read.PromotesFrom(); err != nil || *got != src {
+		t.Errorf("promotion from JSON: %+v, %v", got, err)
+	}
+	if _, err := (Entry{"promotion": map[string]any{"environment": "staging"}}).PromotesFrom(); err == nil {
+		t.Error("a partial promotion: no error")
 	}
 }
 

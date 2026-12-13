@@ -66,21 +66,27 @@ func fromPlan(fs *pflag.FlagSet, file, entry string) (*services.Plan, services.E
 		{"project-image", e.Project().Image},
 		{"service-type", e.Text("service_type")},
 		{"directory", e.Text("directory")},
-		{"dockerfile", e.Text("dockerfile")},
-		{"docker-target", e.Text("docker_target")},
+		{"dockerfile", e.Build().Dockerfile},
+		{"docker-target", e.Build().Target},
+		{"context", e.Build().Context},
 		{"gitops", asJSON("gitops")},
 		{"tests", asJSON("tests")},
 	}
 	if e.Project().Type == "nx" {
-		nx := e.Text("nx_project")
+		nx := e.Project().Name
 		if nx == "" {
 			nx = entry
 		}
 		set = append(set, [2]string{"nx-project", nx})
 	}
-	if from := p.PromoteFrom; from != nil && e.Promotes() {
-		set = append(set, [2]string{"promote-from-service", e.DeliveryNameFrom()},
-			[2]string{"promote-from-environment", from.Name}, [2]string{"promote-from-gitops", asJSON("gitops_from")})
+	from, err := e.PromotesFrom()
+	if err != nil {
+		return nil, services.Entry{}, err
+	}
+	if from != nil {
+		gitops, _ := json.Marshal(from.GitOps)
+		set = append(set, [2]string{"promote-from-service", from.DeliveryName},
+			[2]string{"promote-from-environment", from.Environment}, [2]string{"promote-from-gitops", string(gitops)})
 	}
 	if s := p.Signing; s != nil {
 		set = append(set, [2]string{"signing-key", s.Key})

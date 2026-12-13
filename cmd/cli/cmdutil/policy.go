@@ -24,7 +24,13 @@ func ReportPolicy(c ci.Context, fs []policy.Finding) error {
 		if err := c.Annotate(level, "Policy: "+f.Rule, f.Message); err != nil {
 			return err
 		}
-		b.WriteString("- " + mark + " `" + f.Rule + "` " + f.Message + "\n")
+		b.WriteString("- ")
+		b.WriteString(mark)
+		b.WriteString(" `")
+		b.WriteString(f.Rule)
+		b.WriteString("` ")
+		b.WriteString(f.Message)
+		b.WriteString("\n")
 	}
 	return c.Summary(b.String())
 }

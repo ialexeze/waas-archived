@@ -30,6 +30,8 @@ type Request struct {
 	// Root is the repository the files are read from, when not this one:
 	// the plan and its errors name them relative to it.
 	Root string
+	// Signing is how images are signed, from waas.yaml; nil, not at all.
+	Signing *Signing
 }
 
 // Matrix is what a repository delivers.
@@ -120,7 +122,7 @@ func Resolve(r Request) (*Matrix, error) {
 		m.Routes = defaultRoutes()
 	}
 	m.Routes = deliverOn(m.Routes, f.DeliverOn)
-	m.Signing = f.Signing
+	m.Signing = r.Signing
 	m.Policy = f.Policy
 	envs := r.Environments
 	if len(envs) == 0 {
@@ -145,7 +147,7 @@ func Resolve(r Request) (*Matrix, error) {
 
 func byName(r Request) *Matrix {
 	one := Entries{{"name": r.Service}}
-	m := &Matrix{Monorepo: r.Monorepo, All: one, Environments: map[string]Entries{}, Routes: deliverOn(defaultRoutes(), defaultDeliverOn())}
+	m := &Matrix{Monorepo: r.Monorepo, All: one, Environments: map[string]Entries{}, Routes: deliverOn(defaultRoutes(), defaultDeliverOn()), Signing: r.Signing}
 	if !r.Monorepo {
 		m.Service = r.Service
 	}

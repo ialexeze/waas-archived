@@ -32,8 +32,8 @@ import (
 const servicesFile = `metadata:
   deliver_on: merged
   environments:
-    - { name: staging, branch: dev, domain: shop-staging, build_configuration: Release }
-    - { name: production, branch: main, domain: shop, build_configuration: Release }
+    - { name: staging, branch: dev, domain: shop-staging, build: { configuration: Release } }
+    - { name: production, branch: main, domain: shop, build: { configuration: Release } }
 repositories:
   shop:
     project: { type: dotnet, version: "9.0.x" }
@@ -41,14 +41,14 @@ services:
   - repository: shop
     name: web
     project: none
-    dockerfile: Dockerfile.web
+    build: { dockerfile: Dockerfile.web }
     tests:
       - { name: lint, run: "test -f Dockerfile.web", image: "alpine:3.20" }
       - { name: smoke, run: 'docker run --rm "$WAAS_IMAGE" cat /hello', phase: post_build }
 %s  - repository: shop
     name: api
     directory: Api
-    dockerfile: Dockerfile.api
+    build: { dockerfile: Dockerfile.api }
     tests:
       - { name: sdk, run: "dotnet --version", image: project }
 `

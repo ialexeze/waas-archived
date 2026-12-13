@@ -1,0 +1,100 @@
+package services
+
+import "slices"
+
+// ImageBuild is how a service's image is built:
+//
+//	"build": { "dockerfile": "api/Dockerfile", "target": "runtime", "context": "." }
+//
+// A service's build merges over its repository's key by key.
+type ImageBuild struct {
+	// Dockerfile is the Dockerfile; "" is deliver's default, Dockerfile.
+	Dockerfile string `json:"dockerfile,omitempty"`
+	// Target is the stage built; "" is the last.
+	Target string `json:"target,omitempty"`
+	// Context is the build context; "" is deliver's default, the
+	// repository's root.
+	Context string `json:"context,omitempty"`
+}
+
+var buildKeys = []string{"dockerfile", "target", "context"}
+
+// parseBuild checks the build at key of o.
+func parseBuild(o object, key string) {
+	if !o.Has(key) {
+		return
+	}
+	b, ok := o.Object(key, "an object of dockerfile, target and context")
+	if !ok {
+		return
+	}
+	for _, k := range buildKeys {
+		b.Text(k)
+	}
+}
+
+// Build is e's build.
+func (e Entry) Build() ImageBuild {
+	o, ok := e.fields().Object("build", "an object")
+	if !ok {
+		return ImageBuild{}
+	}
+	return ImageBuild{Dockerfile: o.Text("dockerfile"), Target: o.Text("target"), Context: o.Text("context")}
+}
+
+// Promotion is where a service's image is promoted from.
+//
+//	"promote": false                                // never: always build
+//	"promote": { "from": "staging" }                // that environment, the same service
+//	"promote": { "from": "staging", "service": "x" } // a service of another name
+//
+// Unset, the environment before the one delivered to, the same service.
+// from promotes the environments after it in metadata.environments' order;
+// it, and those before it, build.
+type Promotion struct {
+	// From is the environment; "" is the one before.
+	From string `json:"from,omitempty"`
+	// Service is the service there; "" is this one's name.
+	Service string `json:"service,omitempty"`
+}
+
+// parsePromote checks promote at key of o: false, or an object of from and
+// service. from must name one of envs, when it is set.
+func parsePromote(o object, key string, envs []string) {
+	switch v := o.Raw(key).(type) {
+	case nil:
+	case bool:
+		if v {
+			o.add("%s must be false, or an object: {from: <environment>, service: <name>}", o.path(key))
+		}
+	case map[string]any:
+		p, _ := o.Object(key, "")
+		for _, k := range p.Keys() {
+			if k != "from" && k != "service" {
+				p.add("%s is not a field: promote takes from and service", p.path(k))
+			}
+		}
+		if from := p.Text("from"); p.Has("from") && from == "" {
+			p.add("%s must name an environment", p.path("from"))
+		} else if from != "" && !slices.Contains(envs, from) {
+			p.add("%s: %s is not an environment: %v", p.path("from"), from, envs)
+		}
+		if p.Has("service") && p.Text("service") == "" {
+			p.add("%s must name a service", p.path("service"))
+		}
+	default:
+		o.add("%s must be false, or an object: {from: <environment>, service: <name>}", o.path(key))
+	}
+}
+
+// Promotion is where e promotes from; ok false when it sets promote: false.
+func (e Entry) Promotion() (p Promotion, ok bool) {
+	o := e.fields()
+	if b, isBool := o.Raw("promote").(bool); isBool && !b {
+		return Promotion{}, false
+	}
+	if obj, set := o.Object("promote", "an object"); set && o.Has("promote") {
+		return Promotion{From: obj.Text("from"), Service: obj.Text("service")}, true
+	}
+	return Promotion{}, true
+}

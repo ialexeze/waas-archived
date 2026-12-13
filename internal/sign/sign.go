@@ -11,6 +11,7 @@ package sign
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/google/go-containerregistry/pkg/name"
@@ -126,6 +127,18 @@ func ByDigest(image, digest string, opts ...name.Option) (string, error) {
 		return "", fmt.Errorf("%q is not an image reference: %w", image, err)
 	}
 	return ref.Context().Name() + "@" + digest, nil
+}
+
+// Check checks signing settings: a key or keyless, not both, and a keyless
+// identity that is a regular expression.
+func Check(key string, keyless bool, identity string) error {
+	if key != "" && keyless {
+		return fmt.Errorf("sign with a key or keyless, not both")
+	}
+	if _, err := regexp.Compile(identity); keyless && err != nil {
+		return fmt.Errorf("identity %q must be a regular expression of the workflows trusted to sign: %w", identity, err)
+	}
+	return nil
 }
 
 // From is the signer and verifier a configuration asks for: a key, keyless

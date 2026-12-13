@@ -130,8 +130,8 @@ func planChanges(p *services.Plan) string {
 	for _, e := range p.Services {
 		action, now, then := change(e)
 		how := action
-		if action == services.Promote && p.PromoteFrom != nil {
-			how += " from " + p.PromoteFrom.Name
+		if from, _ := e.PromotesFrom(); action == services.Promote && from != nil {
+			how += " from " + from.Environment
 		}
 		if then == "" {
 			fmt.Fprintf(&b, "  %s %s: %s (%s)\n", marks[action], e.Name(), now, how)

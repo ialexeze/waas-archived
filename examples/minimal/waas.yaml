@@ -5,3 +5,8 @@ services:
   dir: services
   # Named in full: services.json beside it holds the same, in JSON.
   catalog: services.yaml
+deliver:
+  # Every image signed keyless, with the workflow's identity, and its SBOM
+  # attested.
+  signing:
+    keyless: { enabled: true }

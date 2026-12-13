@@ -133,13 +133,12 @@ func requestFor(p *services.Plan, e services.Entry, o Online) (Request, error) {
 	}
 	registry := strings.TrimSuffix(o.Registry, "/")
 	r := Request{Service: name, Environment: p.Name, Target: to, Repository: registry + "/" + name, Tag: o.Tag, Commit: o.Commit}
-	if from := p.PromoteFrom; from != nil && e.Promotes() {
-		src, err := e.GitOpsFrom()
-		if err != nil {
-			return Request{}, fmt.Errorf("%s: gitops_from: %w", e.Name(), err)
-		}
-		fromName := e.DeliveryNameFrom()
-		r.Promote = &Source{Service: fromName, Environment: from.Name, Target: src, Repository: registry + "/" + fromName}
+	from, err := e.PromotesFrom()
+	if err != nil {
+		return Request{}, fmt.Errorf("%s: %w", e.Name(), err)
+	}
+	if from != nil {
+		r.Promote = &Source{Service: from.DeliveryName, Environment: from.Environment, Target: from.GitOps, Repository: registry + "/" + from.DeliveryName}
 	}
 	return r, nil
 }

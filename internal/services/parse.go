@@ -112,6 +112,7 @@ func Parse(path string, raw []byte) (*File, error) {
 		parseMetadata(f, md)
 	}
 	f.Policy = parsePolicy(root)
+	checkPromotions(f, root)
 	checkBranches(f, inv.add)
 
 	if len(inv.Problems) > 0 {
@@ -178,8 +179,8 @@ func checkEntry(o object) {
 		o.add("%s is missing its name", o.At)
 	}
 	o.Texts("environments", "a list")
-	o.Bool("promote")
 	parseProject(o, "project")
+	parseBuild(o, "build")
 	parseValues(o, "values")
 	parseTests(o, "tests")
 }
@@ -198,6 +199,7 @@ func parseRepositories(root object) map[string]Entry {
 			continue
 		}
 		parseProject(d, "project")
+		parseBuild(d, "build")
 		parseValues(d, "values")
 		parseTests(d, "tests")
 		out[name] = Entry(d.m)
@@ -205,11 +207,28 @@ func parseRepositories(root object) map[string]Entry {
 	return out
 }
 
-// parseMetadata reads "metadata" into f: environments, signing, the
-// default environments and which pushes deliver.
+// checkPromotions checks each entry's and repository's promote, once the
+// environments are known.
+func checkPromotions(f *File, root object) {
+	envs := DefaultEnvironments
+	if len(f.Environments) > 0 {
+		envs = nil
+		for _, e := range f.Environments {
+			envs = append(envs, e.Name)
+		}
+	}
+	for i, e := range f.Services {
+		parsePromote(object{At: fmt.Sprintf("services[%d]", i), m: e, add: root.add}, "promote", envs)
+	}
+	for _, name := range sortedKeys(f.Repositories) {
+		parsePromote(object{At: "repositories." + name, m: f.Repositories[name], add: root.add}, "promote", envs)
+	}
+}
+
+// parseMetadata reads "metadata" into f: environments, the default
+// environments and which pushes deliver.
 func parseMetadata(f *File, md object) {
 	f.Environments = parseEnvironments(md)
-	f.Signing = parseSigning(md)
 	f.DefaultEnvironments = defaultEnvironments(md, f.Environments)
 	if on := parseDeliverOn(md, "deliver_on"); on != nil {
 		f.DeliverOn = on

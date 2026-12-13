@@ -53,7 +53,35 @@ The GitOps repository's file can't set what is needed to read it, or what is rea
 | `deliver.packages.github` | `--github-packages` | `false` | builds read GitHub Packages with `$WAAS_PACKAGE_TOKEN` |
 | `deliver.packages.nuget_sources` | `--nuget-source` | | the `nuget.config` sources given those credentials |
 | `deliver.packages.user` | `--package-user` | `github` | the user for them |
+| `deliver.signing.key` | `--signing-key` | | sign with this cosign key reference ([Signing](#signing)) |
+| `deliver.signing.keyless.enabled` | `--signing-keyless` | `false` | sign keyless, with the CI's OIDC identity |
+| `deliver.signing.keyless.identity`, `.issuer` | `--signing-identity`, `--signing-issuer` | any of the repository's GitHub workflows, GitHub Actions' | whose keyless signatures a promotion trusts |
+| `deliver.signing.sbom` | `--sbom` | `true` | `false` signs without attesting each image's SBOM |
 | `notify.mention` | `--mention` | | who a notice calls: `@channel`, `@here`, or a Slack id |
 | `notify.always` | `--always` | `false` | notify even when nothing changed and nothing failed |
 
 What changes run to run (the branch, the commit, the tag, which planned service `deliver` runs, `--result`) stays a flag. Secrets are never in the file: WaaS reads them from its environment, as [the environment reference](environment.md) lists.
+
+## Signing
+
+`deliver.signing` signs every image WaaS builds or promotes, with [cosign](https://github.com/sigstore/cosign), by digest, before its tag is written. Set it in the GitOps repository's `waas.yaml`, for every repository; the policy's `signing` rule holds a repository's own `waas.yaml` to it ([Policy](services-file.md#policy)).
+
+```yaml
+deliver:
+  signing:
+    keyless: { enabled: true }     # or: key: gcpkms://projects/<p>/locations/<l>/keyRings/<r>/cryptoKeys/<k>
+```
+
+- **Keyless** signs with the CI's OIDC identity: in GitHub Actions the job's token (`id-token: write`), elsewhere `$SIGSTORE_ID_TOKEN` (in GitLab, an `id_tokens` entry with the audience `sigstore`). Key and keyless together are refused when the file is read. A signature is trusted when a workflow of the same repository made it; `identity` (a regular expression of the signing workflows) and `issuer` narrow it, and delivering from GitLab, set them to GitLab's. Each signature is recorded in Sigstore's public transparency log; for private repositories, prefer a key.
+- **A key** (any cosign key reference) keeps signatures in the registry, with nothing in a public log. The delivery's credentials need to sign with it.
+
+**Every signed image carries its SBOM.** After signing, `deliver` has [Trivy](https://trivy.dev) read the pushed image's SBOM from the registry, in CycloneDX, and attests it with `cosign attest --type cyclonedx`, signed the same way (a promoted image gets its own). Without its attestation nothing is delivered. `sbom: false` turns it off, where attesting costs too much; `--sbom=false` does too. The CI installs Trivy when the plan signs with an SBOM (the GitHub action and the GitLab template do); elsewhere `trivy` must be on `PATH`.
+
+```yaml
+deliver:
+  signing:
+    key: gcpkms://…
+    sbom: false                    # sign, without the SBOM
+```
+
+From the GitOps repository to the cluster, an admission controller that reads cosign signatures (Kyverno's `verifyImages`, Sigstore's policy-controller) can refuse unsigned images, with the same key or identity, and require the SBOM attestation (`cosign verify-attestation --type cyclonedx`).

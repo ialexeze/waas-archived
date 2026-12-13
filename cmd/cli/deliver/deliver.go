@@ -32,23 +32,24 @@ import (
 
 // flags are waas deliver's settings.
 type flags struct {
-	r                                 dl.Request
-	project                           projectFlags
-	promote                           bool
-	target, registry, testList, jig   string
-	repo, host, dir, user             string
-	author                            gitops.Author
-	fromService, fromEnv, fromTarget  string
-	compare                           string
-	buildArgs                         []string
-	signKey, identity, issuer, ghRepo string
-	keyless, insecure, sbom           bool
-	dashboardURL                      string
-	result                            string
-	plan, planService                 string
-	serviceType                       string
-	preflight                         bool
-	planned                           string
+	r                                dl.Request
+	project                          projectFlags
+	promote                          bool
+	target, registry, testList, jig  string
+	repo, host, dir, user            string
+	author                           gitops.Author
+	fromService, fromEnv, fromTarget string
+	compare                          string
+	buildArgs                        []string
+	signing                          cmdutil.Signing
+	ghRepo                           string
+	insecure                         bool
+	dashboardURL                     string
+	result                           string
+	plan, planService                string
+	serviceType                      string
+	preflight                        bool
+	planned                          string
 	// findings are the plan's policy findings of the service.
 	findings []policy.Finding
 }
@@ -155,7 +156,7 @@ func (f *flags) bind(cmd *cobra.Command) {
 	fs.BoolVar(&f.promote, "promote", true, "false: always build, never promote")
 	fs.StringVar(&f.fromService, "promote-from-service", "", "the service whose image may be promoted, such as api-staging")
 	fs.StringVar(&f.fromEnv, "promote-from-environment", "", "the environment it runs in; both set, promotion is on")
-	fs.StringVar(&f.fromTarget, "promote-from-gitops", "", `where that image is read, as JSON, the "gitops_from" waas plan gives (default: its default target)`)
+	fs.StringVar(&f.fromTarget, "promote-from-gitops", "", `where that image is read, as JSON, the "gitops" of the plan's "promotion" (default: its default target)`)
 	fs.StringVar(&f.compare, "compare", "", "how commits are compared for promotion: github or git (default: github inside GitHub Actions, else git); github reads $WAAS_GITHUB_TOKEN")
 	fs.StringVar(&f.testList, "tests", "", `the service's tests as JSON, a plan entry's "tests"`)
 	fs.StringVar(&f.jig, "jig", "jig", "the jig binary, for jig tests")
@@ -164,11 +165,7 @@ func (f *flags) bind(cmd *cobra.Command) {
 	fs.StringVar(&f.r.Image.Target, "docker-target", "", "the Dockerfile stage to build (default: the last)")
 	fs.StringArrayVar(&f.buildArgs, "build-arg", nil, "a build argument, KEY=VALUE, over the type's; repeat for more")
 	fs.StringArrayVar(&f.r.Image.Secrets, "secret", nil, "a build secret, id=<name>,env=<variable> or id=<name>,src=<file>; repeat for more")
-	fs.StringVar(&f.signKey, "signing-key", "", "sign with this cosign key reference")
-	fs.BoolVar(&f.keyless, "signing-keyless", false, "sign keyless, with the CI's OIDC identity")
-	fs.BoolVar(&f.sbom, "sbom", true, "attest each signed image's SBOM, CycloneDX from Trivy, signed the same way")
-	fs.StringVar(&f.identity, "signing-identity", "", "keyless: a regular expression of the identities trusted to have signed a promoted image")
-	fs.StringVar(&f.issuer, "signing-issuer", "", "keyless: their OIDC issuer")
+	cmdutil.SigningFlags(fs, &f.signing)
 	fs.StringVar(&f.ghRepo, "signing-github-repository", "", "keyless, in GitHub Actions: the owner/name a promoted image's signer ran in (default: the CI's)")
 	fs.StringVar(&f.dashboardURL, "dashboard-url", "", "a link to the delivery for the summary; {environment} and {app} are filled in")
 	fs.BoolVar(&f.preflight, "preflight", true, "check the registry and the GitOps repository take pushes before building; false when the plan checked (a plan entry's \"preflight\")")
@@ -265,10 +262,11 @@ func run(cmd *cobra.Command, c ci.Context, f *flags) (dl.Result, error) {
 	if f.ghRepo == "" {
 		f.ghRepo = c.Slug()
 	}
-	if d.Signer, d.Verifier, err = sign.From(f.signKey, f.keyless, f.identity, f.issuer, f.ghRepo); err != nil {
+	s := f.signing
+	if d.Signer, d.Verifier, err = sign.From(s.Key, s.Keyless, s.Identity, s.Issuer, f.ghRepo); err != nil {
 		return dl.Result{}, err
 	}
-	if f.sbom {
+	if s.SBOM {
 		d.SBOM = trivy
 	}
 	if f.fromService != "" && f.fromEnv != "" && f.promote {

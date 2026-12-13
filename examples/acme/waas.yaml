@@ -6,3 +6,8 @@ services:
   catalog: services
 deliver:
   dashboard_url: https://argocd.acme.dev/applications/argocd/{app}-{environment}
+  # Every image signed with the Cloud KMS key, and its SBOM attested: kept in
+  # the registry, nothing in a public log. The policy's signing rule holds a
+  # repository's own waas.yaml to it.
+  signing:
+    key: gcpkms://projects/my-gcp-project/locations/global/keyRings/image-signing/cryptoKeys/images

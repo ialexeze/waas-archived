@@ -19,6 +19,7 @@ import (
 
 	"github.com/spf13/pflag"
 
+	"github.com/rollwright/waas/internal/sign"
 	"github.com/rollwright/waas/internal/strict"
 )
 
@@ -90,6 +91,24 @@ type Deliver struct {
 	Compare      string    `yaml:"compare" json:"compare,omitempty"`
 	DashboardURL string    `yaml:"dashboard_url" json:"dashboard_url,omitempty"`
 	Packages     *Packages `yaml:"packages" json:"packages,omitempty"`
+	Signing      *Signing  `yaml:"signing" json:"signing,omitempty"`
+}
+
+// Signing is how images are signed: with a key, or keyless; unset, they
+// aren't.
+type Signing struct {
+	// Key is a cosign key reference: gcpkms://…, awskms://…, a file.
+	Key     string   `yaml:"key" json:"key,omitempty"`
+	Keyless *Keyless `yaml:"keyless" json:"keyless,omitempty"`
+	// SBOM false signs without attesting each image's SBOM.
+	SBOM *bool `yaml:"sbom" json:"sbom,omitempty"`
+}
+
+// Keyless is keyless signing, and whose signatures a promotion trusts.
+type Keyless struct {
+	Enabled  *bool  `yaml:"enabled" json:"enabled,omitempty"`
+	Identity string `yaml:"identity" json:"identity,omitempty"`
+	Issuer   string `yaml:"issuer" json:"issuer,omitempty"`
 }
 
 // Packages is how builds read private packages.
@@ -171,6 +190,15 @@ func (c *Config) settings() []setting {
 			addList("deliver.packages.nuget_sources", "nuget-source", p.NuGetSources)
 			add("deliver.packages.user", "package-user", p.User)
 		}
+		if s := d.Signing; s != nil {
+			add("deliver.signing.key", "signing-key", s.Key)
+			if k := s.Keyless; k != nil {
+				addBool("deliver.signing.keyless.enabled", "signing-keyless", k.Enabled)
+				add("deliver.signing.keyless.identity", "signing-identity", k.Identity)
+				add("deliver.signing.keyless.issuer", "signing-issuer", k.Issuer)
+			}
+			addBool("deliver.signing.sbom", "sbom", s.SBOM)
+		}
 	}
 	if n := c.Notify; n != nil {
 		add("notify.mention", "mention", n.Mention)
@@ -232,6 +260,14 @@ func given(f *pflag.Flag) bool {
 	return v != "" && v != "[]"
 }
 
+// signing is deliver.signing; nil when unset.
+func (c *Config) signing() *Signing {
+	if c.Deliver == nil {
+		return nil
+	}
+	return c.Deliver.Signing
+}
+
 // Find is the waas.yaml in dir: the one of Names there, "" when there is
 // none. Two or more is an error.
 func Find(dir string) (string, error) {
@@ -259,7 +295,18 @@ func Load(path string) (*Config, error) {
 		return nil, err
 	}
 	var c Config
-	if problems := strict.Problems(raw, &c); len(problems) > 0 {
+	problems := strict.Problems(raw, &c)
+	if s := c.signing(); s != nil {
+		enabled := s.Keyless != nil && s.Keyless.Enabled != nil && *s.Keyless.Enabled
+		var identity string
+		if s.Keyless != nil {
+			identity = s.Keyless.Identity
+		}
+		if err := sign.Check(s.Key, enabled, identity); err != nil {
+			problems = append(problems, "deliver.signing: "+err.Error())
+		}
+	}
+	if len(problems) > 0 {
 		return nil, invalid(path, problems)
 	}
 	c.Path = path

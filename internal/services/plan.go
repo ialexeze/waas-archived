@@ -2,6 +2,7 @@ package services
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/rollwright/waas/internal/config"
 	"github.com/rollwright/waas/internal/policy"
@@ -20,9 +21,9 @@ type Plan struct {
 	// Services are the services delivering to the environment, each over its
 	// repository's defaults; empty when the branch delivers nowhere. Each
 	// carries "delivery_name", its values key and image name (Key), "gitops",
-	// the Target its image is written to, and, when the environment promotes
-	// from another, "gitops_from", the Target its image is read from there,
-	// and "delivery_name_from", its delivery name there.
+	// the Target its image is written to, and, when it promotes, "promotion":
+	// the environment, its delivery name there and where its image is read
+	// there (PromotionSource).
 	// An online plan adds what each will do: "action", "current", "next",
 	// "reason", and "preflight" once its pushes were checked.
 	Services Entries `json:"services"`
@@ -118,13 +119,18 @@ func PlanPush(r Request, branch string) (*Plan, error) {
 		return p, nil
 	}
 	for _, e := range m.Environments[route.Name] {
-		withTargets, err := targets(m.File, route, e)
+		withTargets, err := targets(m.File, m.Routes, route, e)
 		if err != nil {
 			return nil, err
 		}
 		p.Services = append(p.Services, withTargets)
 	}
 	return p, nil
+}
+
+// Promotes says some service of the plan promotes.
+func (p *Plan) Promotes() bool {
+	return slices.ContainsFunc(p.Services, Entry.promotes)
 }
 
 // Commit is what Admit knows of the commit pushed.
@@ -175,9 +181,9 @@ func (p *Plan) Admit(c Commit) error {
 }
 
 // targets is a copy of e with "gitops", where it is written in route's
-// environment, and "gitops_from", where it is read in the one route promotes
-// from.
-func targets(f *File, route Route, e Entry) (Entry, error) {
+// environment, and, when it promotes, "promotion", where from: a
+// PromotionSource.
+func targets(f *File, envs Environments, route Route, e Entry) (Entry, error) {
 	out := make(Entry, len(e)+3)
 	for k, v := range e {
 		out[k] = v
@@ -188,13 +194,51 @@ func targets(f *File, route Route, e Entry) (Entry, error) {
 		return nil, err
 	}
 	out[fieldGitOps] = to
-	if route.PromoteFrom != nil {
-		from, err := f.TargetFor(*route.PromoteFrom, e)
-		if err != nil {
-			return nil, err
-		}
-		out[fieldGitOpsFrom] = from
-		out[fieldFromName] = Key(e.Name(), route.PromoteFrom.Domain)
+	src, service, err := promotesFrom(envs, route, e)
+	if err != nil || src == nil {
+		return out, err
 	}
+	as := e
+	if service != e.Name() {
+		as = make(Entry, len(e))
+		for k, v := range e {
+			as[k] = v
+		}
+		as["name"] = service
+	}
+	from, err := f.TargetFor(*src, as)
+	if err != nil {
+		return nil, err
+	}
+	out[fieldPromotion] = PromotionSource{Environment: src.Name, DeliveryName: Key(service, src.Domain), GitOps: from}
 	return out, nil
+}
+
+// promotesFrom is the environment e promotes from in route, and the service
+// there: its promote's, else the environment before, the same service; nil
+// when it doesn't promote. A promote.from promotes the environments after
+// it, in envs' order.
+func promotesFrom(envs Environments, route Route, e Entry) (*Environment, string, error) {
+	p, ok := e.Promotion()
+	if !ok {
+		return nil, "", nil
+	}
+	service := e.Name()
+	if p.Service != "" {
+		service = p.Service
+	}
+	if p.From == "" {
+		return route.PromoteFrom, service, nil
+	}
+	// from applies to the environments after it: it, and those before it,
+	// build.
+	at := slices.IndexFunc(envs, func(env Environment) bool { return env.Name == route.Name })
+	from := slices.IndexFunc(envs, func(env Environment) bool { return env.Name == p.From })
+	if from < 0 {
+		return nil, "", fmt.Errorf("%s: promote.from: %s is not an environment", e.Name(), p.From)
+	}
+	if at <= from {
+		return nil, "", nil
+	}
+	return &envs[from], service, nil
 }

@@ -81,7 +81,7 @@ func TestPlan_Outputs(t *testing.T) {
 	t.Setenv("WAAS_MERGED", "true")
 	dir := t.TempDir()
 	file := filepath.Join(dir, "s.json")
-	doc := `{"metadata": {"environments": [{"name": "staging", "branch": "dev", "domain": "s"}, {"name": "live", "branch": "main", "domain": "l", "build_configuration": "Production"}]},
+	doc := `{"metadata": {"environments": [{"name": "staging", "branch": "dev", "domain": "s"}, {"name": "live", "branch": "main", "domain": "l", "build": {"configuration": "Production"}}]},
 	  "services": [{"name": "a"}, {"name": "b", "environments": ["staging"]}]}`
 	if err := os.WriteFile(file, []byte(doc), 0o644); err != nil {
 		t.Fatal(err)
@@ -90,11 +90,12 @@ func TestPlan_Outputs(t *testing.T) {
 	for k, want := range map[string]string{
 		"deliver": "true", "environment": "live", "domain": "l", "config": "Production",
 		"promote_from_environment": "staging", "promote_from_domain": "s",
-		// Each service carries where its image is written (gitops) and read for promotion (gitops_from).
-		"matrix": `[{"delivery_name":"a-l","delivery_name_from":"a-s",` +
+		// Each service carries where its image is written (gitops), and the
+		// environment it promotes from and where its image is read there.
+		"matrix": `[{"delivery_name":"a-l",` +
 			`"gitops":{"path":"environment/live","key":".\"services\".\"a-l\"","tag":".\"services\".\"a-l\".\"tag\""},` +
-			`"gitops_from":{"path":"environment/staging","key":".\"services\".\"a-s\"","tag":".\"services\".\"a-s\".\"tag\""},` +
-			`"name":"a"}]`,
+			`"name":"a",` +
+			`"promotion":{"environment":"staging","delivery_name":"a-s","gitops":{"path":"environment/staging","key":".\"services\".\"a-s\"","tag":".\"services\".\"a-s\".\"tag\""}}}]`,
 		"monorepo": "true", "staging-services": `[{"name":"a"},{"environments":["staging"],"name":"b"}]`,
 	} {
 		if got[k] != want {
@@ -167,23 +168,19 @@ func TestPlan_GitOpsSummary(t *testing.T) {
 
 func TestPlan_SigningOutputs(t *testing.T) {
 	dir := t.TempDir()
-	write := func(signing string) string {
-		f := filepath.Join(dir, "s.json")
-		doc := `{"metadata": {` + signing + `}, "services": [{"name": "a"}]}`
-		if err := os.WriteFile(f, []byte(doc), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		return f
+	f := filepath.Join(dir, "s.json")
+	if err := os.WriteFile(f, []byte(`{"services": [{"name": "a"}]}`), 0o644); err != nil {
+		t.Fatal(err)
 	}
-	got := outputs(t, "plan", "--offline", "--services-file", write(`"signing": {"key": "gcpkms://k"}`), "--branch", "main")
+	got := outputs(t, "plan", "--offline", "--services-file", f, "--branch", "main", "--signing-key", "gcpkms://k")
 	if got["signing_key"] != "gcpkms://k" || got["signing_keyless"] != "" {
 		t.Errorf("key: %v", got)
 	}
-	got = outputs(t, "plan", "--offline", "--services-file", write(`"signing": {"keyless": {"enabled": true}}`), "--branch", "main")
+	got = outputs(t, "plan", "--offline", "--services-file", f, "--branch", "main", "--signing-keyless")
 	if got["signing_keyless"] != "true" || got["signing_identity"] != "^https://github.com/" || got["signing_issuer"] != "https://token.actions.githubusercontent.com" {
 		t.Errorf("keyless: %v", got)
 	}
-	got = outputs(t, "plan", "--offline", "--services-file", write(`"default_environments": ["staging", "production"]`), "--branch", "main")
+	got = outputs(t, "plan", "--offline", "--services-file", f, "--branch", "main")
 	if got["signing_key"] != "" || got["signing_keyless"] != "" {
 		t.Errorf("unsigned: %v", got)
 	}

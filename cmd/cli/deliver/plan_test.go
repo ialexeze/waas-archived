@@ -14,13 +14,13 @@ const plan = `{
   "deliver": true, "name": "production", "branch": "main", "domain": "shop", "build_configuration": "Release", "tag": "build-9-sha-0bf6e22",
   "promote_from": {"name": "staging", "branch": "dev", "domain": "shop-staging"},
   "services": [
-    {"name": "web", "project": {"type": "nx", "version": "20.x", "image": "mirror/node:20"}, "service_type": "frontend", "dockerfile": "web.Dockerfile", "docker_target": "serve",
-     "delivery_name": "web-shop", "delivery_name_from": "web-shop-staging",
+    {"name": "web", "project": {"type": "nx", "version": "20.x", "image": "mirror/node:20"}, "service_type": "frontend", "build": {"dockerfile": "web.Dockerfile", "target": "serve"},
+     "delivery_name": "web-shop",
      "action": "build", "current": "build-8-sha-1111111", "next": "build-9-sha-0bf6e22",
      "gitops": {"path": "environment/production", "key": ".services.web-shop"},
-     "gitops_from": {"path": "environment/staging"}},
+     "promotion": {"environment": "staging", "delivery_name": "web-shop-staging", "gitops": {"path": "environment/staging"}}},
     {"name": "api", "project": {"type": "dotnet"}, "directory": "src/Api", "promote": false,
-     "delivery_name": "api-shop", "delivery_name_from": "api-shop-staging",
+     "delivery_name": "api-shop",
      "tests": [{"name": "unit", "phase": "pre_build", "run": "make test"}]}
   ],
   "signing": {"keyless": {"enabled": true, "identity": "^https://github.com/acme/", "issuer": "https://issuer"}},
@@ -46,7 +46,7 @@ func TestFromPlan(t *testing.T) {
 		"service-type": "frontend", "nx-project": "web", "directory": "given",
 		"gitops":               `{"key":".services.web-shop","path":"environment/production"}`,
 		"promote-from-service": "web-shop-staging", "promote-from-environment": "staging",
-		"promote-from-gitops": `{"path":"environment/staging"}`, "signing-keyless": "true",
+		"promote-from-gitops": `{"path":"environment/staging","key":""}`, "signing-keyless": "true",
 		"signing-identity": "^https://github.com/acme/", "signing-issuer": "https://issuer", "sbom": "true", "tests": "",
 		// An online plan's decision, and the tag it decided with.
 		"planned": `{"action":"build","current":"build-8-sha-1111111","next":"build-9-sha-0bf6e22"}`, "tag": "build-9-sha-0bf6e22",
