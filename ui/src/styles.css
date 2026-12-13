@@ -176,6 +176,26 @@ a {
   font-size: 15px;
   margin: 0 0 8px;
 }
+.card-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.card-head h2 {
+  margin: 0;
+}
+input.search {
+  font: inherit;
+  color: var(--text-primary);
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 8px;
+  width: min(300px, 100%);
+}
 
 .table-wrap {
   overflow-x: auto;

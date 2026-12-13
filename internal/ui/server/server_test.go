@@ -165,6 +165,13 @@ func TestList_Query(t *testing.T) {
 	assert.Equal(t, 0, count("?since=all&offset=3"))
 	assert.Equal(t, 0, count("?since=all&service=web"))
 
+	// q searches; X-Total-Count is every match, whatever the page.
+	resp, err := http.Get(srv.URL + api.Deliveries + "?since=all&q=STAG&limit=1")
+	require.NoError(t, err)
+	_ = resp.Body.Close()
+	assert.Equal(t, "3", resp.Header.Get("X-Total-Count"))
+	assert.Equal(t, 0, count("?since=all&q=prod"))
+
 	for _, q := range []string{"?since=soon", "?since=-1h", "?since=0d", "?limit=0", "?limit=x", "?offset=-1", "?offset=x"} {
 		code, _ := do(t, "GET", srv.URL+api.Deliveries+q, "", "")
 		assert.Equal(t, http.StatusBadRequest, code, q)

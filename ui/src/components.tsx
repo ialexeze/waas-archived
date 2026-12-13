@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { Delivery, ServiceSummary, Status, Summary } from "./api";
 import { ago, duration, firstLine, percent, when } from "./format";
 
@@ -81,6 +81,45 @@ function usePaged<T>(rows: T[], size: number): [T[], ReactNode] {
   const [page, setPage] = useState(1);
   const shown = Math.min(page, Math.max(1, Math.ceil(rows.length / size)));
   return [rows.slice((shown - 1) * size, shown * size), <Pager page={shown} size={size} total={rows.length} onPage={setPage} />];
+}
+
+// matches says one of fields contains q, in any case; an empty q matches
+// everything. The API's search (q) matches the same way.
+export function matches(q: string, ...fields: (string | undefined)[]): boolean {
+  const s = q.trim().toLowerCase();
+  return !s || fields.some((f) => (f ?? "").toLowerCase().includes(s));
+}
+
+// useDebounced is value once it has stopped changing for ms.
+export function useDebounced<T>(value: T, ms: number): T {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const id = setTimeout(() => setSettled(value), ms);
+    return () => clearTimeout(id);
+  }, [value, ms]);
+  return settled;
+}
+
+// CardHead is a card's title, with the search of its table beside it.
+export function CardHead({ title, search, onSearch }: { title: string; search: string; onSearch: (q: string) => void }) {
+  return (
+    <div className="card-head">
+      <h2>{title}</h2>
+      <input
+        type="search"
+        className="search"
+        placeholder="Search service, environment, by, commit"
+        aria-label={"Search " + title.toLowerCase()}
+        value={search}
+        onChange={(e) => onSearch(e.target.value)}
+      />
+    </div>
+  );
+}
+
+// NoMatch is a table with nothing matching its search.
+export function NoMatch({ search }: { search: string }) {
+  return <p className="empty">Nothing matches “{search.trim()}”.</p>;
 }
 
 // pageSize is how many rows a table shows at once.
