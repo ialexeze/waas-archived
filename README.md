@@ -87,8 +87,9 @@ Push to `shop-api`'s `dev` branch, and `api` is built and its tag written to `ap
 # waas.yaml
 services: { dir: services, catalog: services }
 registry: europe-docker.pkg.dev/acme/images
-deliver:
-  dashboard_url: https://argocd.acme.dev/applications/argocd/{app}-{environment}
+dashboards:
+  gitops: { name: Argo CD, url: "https://argocd.acme.dev/applications/argocd/{app}-{environment}" }
+  deliveries: { waas: { url: https://waas.acme.dev } }
 ```
 
 A repository can keep a `waas.yaml` of its own, laid over the platform's: where the GitOps repository is (`gitops: { repo: acme/gitops }`, which only a repository's own file can say, since it's read before the GitOps repository), whether it delivers one service. `waas plan` and `waas deliver` read what they need from it (`-f` names another), and a flag given wins over both. [The `waas.yaml` reference](docs/reference/waas-file.md) has every field.
@@ -218,9 +219,8 @@ waas deliver [-f waas.yaml] --plan plan.json --service NAME [--result FILE]
 | `--promote` | `true` | `false` always builds |
 | `--write` | `true` | `false` pushes and signs the image only, with no GitOps repository; a service's `write: false` sets it |
 | `--github-packages`, `--nuget-source` | | the restore and the image build read GitHub Packages with `$WAAS_PACKAGE_TOKEN` |
-| `--dashboard-url` | | a link to the delivery in the GitOps controller, for the summary; `{environment}` and `{app}` are filled in |
 
-It outputs `outcome` (`unchanged`, `promoted`, `built` or `imported`) and `status`, among [others](docs/reference/outputs.md#waas-deliver). Recording a delivery is the environment's to set: `WAAS_API_URL` (the [WaaS UI](docs/ui.md)) or `WAAS_METRICS_URL` (an endpoint of your own) ([Recording deliveries](docs/reference/environment.md#recording-deliveries)). A record that fails never fails the delivery.
+It outputs `outcome` (`unchanged`, `promoted`, `built` or `imported`) and `status`, among [others](docs/reference/outputs.md#waas-deliver). `waas.yaml`'s `dashboards` say where a delivery can be seen, and its summary links them: the GitOps controller's view of the app, and where deliveries are recorded, the [WaaS UI](docs/ui.md) or a system of your own ([Dashboards](docs/reference/waas-file.md#dashboards)). A record that fails never fails the delivery.
 
 ## `waas notify`
 

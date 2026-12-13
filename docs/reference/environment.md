@@ -8,9 +8,7 @@ What `waas` reads from its environment, and how each caller sets it: the [GitHub
 |---|---|---|
 | `GIT_TOKEN` | `plan`, `deliver` | reads and pushes the GitOps repository; sent in a header, never the URL |
 | `ARTIFACT_REGISTRY` | `plan`, `deliver` | where images go, `registry/path`: a service's image is `<it>/<name>-<domain>` |
-| `WAAS_API_URL` or `WAAS_METRICS_URL` | `deliver`, when set | where deliveries are recorded ([Recording deliveries](#recording-deliveries)) |
-| `WAAS_API_KEY` | `deliver`, when set | the endpoint's key; without it, the CI's OIDC token |
-| `WAAS_METRICS_LINK` | `deliver`, when set | where a recorded delivery can be seen, a template |
+| `WAAS_API_KEY` | `deliver`, when set | the key of the endpoint deliveries are recorded to ([Recording deliveries](#recording-deliveries)); without it, the CI's OIDC token |
 | `SLACK_WEBHOOK_URL` | `notify` | the Slack incoming webhook; without it nothing is posted |
 
 `waas` reads them from its environment, and nowhere else: wherever you keep them, your CI puts them there. GitHub Actions passes repository or organization secrets (`secrets: inherit`), or reads a store with its action (`hashicorp/vault-action`, `google-github-actions/get-secretmanager-secrets`, and the like), which also masks them. GitLab has CI/CD variables, masked, and its own secrets integration. `waas` never logs a value.
@@ -38,12 +36,9 @@ The image tag is `build-<run>-sha-<commit>`; without a run number, give `--tag`.
 
 ## Recording deliveries
 
-Each delivery that changed something or failed POSTs a record of itself as JSON, to one of:
+Each delivery that changed something or failed POSTs a record of itself as JSON where `waas.yaml`'s `dashboards.deliveries` says ([Dashboards](waas-file.md#dashboards)): the WaaS UI, at `<url>/api/record`, or a system of your own, at its `url` as it is. You don't need the WaaS UI to have the data. Without it, nothing is sent.
 
-- **The [WaaS UI](../ui.md):** `WAAS_API_URL`, its address; the record goes to `<url>/api/record`.
-- **A system of your own:** `WAAS_METRICS_URL`, the endpoint, as it is. You don't need the WaaS UI to have the data.
-
-With neither nothing is sent; with both, nothing is sent either, and the log says why. It signs in as `Authorization: Bearer`: `WAAS_API_KEY` when set, else `WAAS_API_ID_TOKEN`, else the CI's OIDC token for `WAAS_API_AUDIENCE` (default `waas-ui`). A record that fails is logged and never fails the delivery.
+It signs in as `Authorization: Bearer`: `WAAS_API_KEY` when set, else `WAAS_API_ID_TOKEN`, else the CI's OIDC token for the audience `waas-ui`, whatever the CI. A record that fails is logged and never fails the delivery.
 
 ```json
 {
@@ -66,7 +61,7 @@ With neither nothing is sent; with both, nothing is sent either, and the log say
 
 `status` is `success` or `failure`; `outcome` is `built`, `imported`, `promoted` or `unchanged`, left out when it failed before deciding. `timestamp` is UTC with no zone.
 
-The recorded delivery's link goes in the run's summary: the WaaS UI's page for it; or the `url` your endpoint answers with (`{"url": "https://…"}`); or `WAAS_METRICS_LINK`, a template filled from the record (`{service}`, `{environment}`, `{status}`, `{image_tag}`, `{commit}`, `{run_id}`), which wins when set.
+The recorded delivery's link goes in the run's summary and its notice: the WaaS UI's page for it; for a system of your own, its `service_link` filled from the record, else the `url` the endpoint answers with (`{"url": "https://…"}`).
 
 ## GitHub workflow inputs
 
@@ -93,7 +88,6 @@ The variables of [`templates/gitlab/delivery.yml`](../../templates/gitlab/delive
 | `WAAS_GITLAB_INCLUDE` | the template's `templates/gitlab/deliver.yml` | the file the child pipeline includes, defining `.waas-deliver` and `.waas-notify`, unless `waas.yaml`'s `gitlab.include` names others |
 | `WAAS_REGISTRY_LOGIN` | none | shell run before the plan and each delivery: the registry sign-in. Set it with `expand: false`, so each job expands it itself; the deliveries' copy is otherwise expanded in the trigger job, which has no `CI_JOB_TOKEN` ([`examples/gitlab`](../../examples/gitlab/.gitlab-ci.yml)) |
 | `WAAS_ID_TOKEN_AUDIENCE` | `$CI_SERVER_URL` | the audience of `WAAS_ID_TOKEN`, the job's OIDC token |
-| `WAAS_API_AUDIENCE` | `waas-ui` | the audience of `WAAS_API_ID_TOKEN`, for a record without `WAAS_API_KEY` |
 | `WAAS_DELIVER_IMAGE` | `docker:cli` | the delivery jobs' image; projects build in their toolchain's image on the `docker:dind` service |
 | `WAAS_IMAGE` | `docker:cli` | the plan and notify jobs' image: `sh`, or `apk` to add curl, git, jq and cosign |
 | `WAAS_VERSION` | `latest` | the waas release |

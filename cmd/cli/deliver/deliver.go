@@ -16,6 +16,7 @@ import (
 	"github.com/rollwright/waas/cmd/cli/cmdutil"
 	"github.com/rollwright/waas/internal/build"
 	"github.com/rollwright/waas/internal/ci"
+	"github.com/rollwright/waas/internal/dashboard"
 	dl "github.com/rollwright/waas/internal/deliver"
 	"github.com/rollwright/waas/internal/env"
 	"github.com/rollwright/waas/internal/gitops"
@@ -46,7 +47,8 @@ type flags struct {
 	verify                           services.Verify
 	ghRepo                           string
 	insecure                         bool
-	dashboardURL                     string
+	gitopsDashboard, gitopsName      string
+	deliveries                       metrics.Settings
 	result                           string
 	plan, planService                string
 	serviceType                      string
@@ -100,44 +102,54 @@ pushes and signs it, then writes it to the GitOps repository; with
 			r := notify.Result{Service: f.r.Service, Environment: f.r.Environment, Outcome: string(res.Outcome), Status: status,
 				Image: res.Shown, Tag: tag, Duration: int(res.Duration.Seconds()), ServiceType: f.serviceType,
 				PolicyWarnings: policy.Count(append(f.findings, res.Findings...), policy.Warn)}
+			if l, ok := dashboard.Live(f.gitopsName, f.gitopsDashboard, f.r.Environment, res.File, f.r.Service); ok {
+				r.Links = append(r.Links, l)
+			}
+			if res.Outcome.Recorded() {
+				if l, ok := record(cmd, c, f.deliveries, r); ok {
+					r.Links = append(r.Links, l)
+				}
+			}
+			links, lerr := dashboard.Usable(r.Links)
+			if lerr != nil {
+				fmt.Fprintln(cmd.ErrOrStderr(), "⚠️", lerr)
+			}
+			r.Links = links
 			if f.result != "" {
 				if werr := r.Write(f.result); werr != nil {
 					err = errors.Join(err, werr)
 				}
 			}
-			if res.Outcome.Recorded() {
-				record(cmd, c, r)
-			}
 			if err != nil {
-				return failure(c, "Deliver of "+f.r.Service, err)
+				return failure(c, "Deliver of "+f.r.Service, err, r.Links)
 			}
 			return c.Summary(dl.Summary(dl.Row{Service: f.r.Service, Environment: f.r.Environment, Image: res.Shown,
-				Commit: f.r.Commit, Result: res.How, File: res.File, DashboardURL: f.dashboardURL}))
+				Commit: f.r.Commit, Result: res.How, File: res.File, Links: r.Links}))
 		},
 	}
 	f.bind(cmd)
 	return cmd
 }
 
-// record records the delivery where $WAAS_API_URL or $WAAS_METRICS_URL say,
-// when one is set; a record that fails is reported, never failing the
-// delivery.
-func record(cmd *cobra.Command, c ci.Context, r notify.Result) {
+// record records the delivery where s says (waas.yaml's
+// dashboards.deliveries), when it says somewhere, and is where it can be
+// seen; ok false when nowhere. A record that fails is reported, never
+// failing the delivery.
+func record(cmd *cobra.Command, c ci.Context, s metrics.Settings, r notify.Result) (dashboard.Link, bool) {
 	d := metrics.Delivery{ServiceType: "unknown"}
 	metrics.Fill(&d, r)
-	link, recorded, err := metrics.SettingsFromEnv().Record(cmd.Context(), c, d)
+	link, recorded, err := s.WithSecrets().Record(cmd.Context(), c, d)
 	switch {
 	case err != nil:
 		fmt.Fprintf(cmd.ErrOrStderr(), "⚠️ The delivery was not recorded: %v\n", err)
 	case recorded:
 		fmt.Fprintf(cmd.OutOrStdout(), "📊 Recorded %s in %s: %s, %ds\n", d.Service, d.Environment, d.Status, d.Duration)
-		if link != "" {
-			fmt.Fprintf(cmd.OutOrStdout(), "🔗 %s\n", link)
-			if err := c.Summary(fmt.Sprintf("📊 [%s in %s](%s)", d.Service, d.Environment, link)); err != nil {
-				fmt.Fprintf(cmd.ErrOrStderr(), "⚠️ The run's summary wasn't written: %v\n", err)
-			}
+		if link.URL != "" {
+			fmt.Fprintf(cmd.OutOrStdout(), "🔗 %s\n", link.URL)
+			return link, true
 		}
 	}
+	return dashboard.Link{}, false
 }
 
 func (f *flags) bind(cmd *cobra.Command) {
@@ -176,7 +188,12 @@ func (f *flags) bind(cmd *cobra.Command) {
 	fs.StringArrayVar(&f.r.Image.Secrets, "secret", nil, "a build secret, id=<name>,env=<variable> or id=<name>,src=<file>; repeat for more")
 	cmdutil.SigningFlags(fs, &f.signing)
 	fs.StringVar(&f.ghRepo, "signing-github-repository", "", "keyless, in GitHub Actions: the owner/name a promoted image's signer ran in (default: the CI's)")
-	fs.StringVar(&f.dashboardURL, "dashboard-url", "", "a link to the delivery for the summary; {environment} and {app} are filled in")
+	fs.StringVar(&f.gitopsName, "gitops-dashboard-name", "", "the GitOps controller's name, such as Argo CD, for its link")
+	fs.StringVar(&f.gitopsDashboard, "gitops-dashboard", "", "a link to the delivery's app in the GitOps controller, for the summary and the notice; {environment}, {app} (the values file's name) and {service} are filled in")
+	fs.StringVar(&f.deliveries.WaaSURL, "waas-url", "", "the WaaS UI: the delivery is recorded there, with $WAAS_API_KEY or the CI's OIDC token, and linked")
+	fs.StringVar(&f.deliveries.CustomURL, "deliveries-url", "", "an endpoint of your own the delivery is posted to, instead of the WaaS UI")
+	fs.StringVar(&f.deliveries.Name, "deliveries-name", "", "the name of that system, for its link")
+	fs.StringVar(&f.deliveries.ServiceLink, "deliveries-link", "", "where a delivery recorded there is seen, a template of {service}, {environment}, {status}, {image_tag}, {commit} and {run_id} (default: the URL it answers with)")
 	fs.BoolVar(&f.preflight, "preflight", true, "check the registry and the GitOps repository take pushes before building; false when the plan checked (a plan entry's \"preflight\")")
 	fs.StringVar(&f.planned, "planned", "", `what an online plan decided for the service, as JSON: its matrix entry, or any object with its "action", "current" and "next". The delivery does that, or fails when the plan is stale`)
 	fs.StringVar(&f.plan, "plan", "", "a plan file, as waas plan prints it: with --service, it gives every flag not given")

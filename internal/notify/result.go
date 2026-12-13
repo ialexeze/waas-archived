@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/rollwright/waas/internal/dashboard"
 )
 
 // Result is how one service's delivery ended, as waas deliver --result writes
@@ -31,6 +33,9 @@ type Result struct {
 	// PolicyWarnings are how many of the policy's findings of the delivery
 	// warn: the plan's of the service, and its image scan's.
 	PolicyWarnings int `json:"policy_warnings,omitempty"`
+	// Links are the dashboards' links to the delivery: the GitOps
+	// controller's app, and the recorded delivery.
+	Links []dashboard.Link `json:"links,omitempty"`
 }
 
 // ReadOne is the result in file.
@@ -63,6 +68,12 @@ func (r Result) Line() string {
 		return r.Service + ": " + r.Outcome + " " + r.Image
 	}
 	return r.Service + ": " + r.Outcome
+}
+
+// Line is one delivery in a notice: its text, then its dashboards' links.
+type Line struct {
+	Text  string
+	Links []dashboard.Link
 }
 
 // Write writes r to file as JSON, its directory made when missing.
@@ -110,7 +121,7 @@ type Run struct {
 	// Environment is the deliveries' environment, when they share one.
 	Environment string
 	// Lines is each delivery's line, by service.
-	Lines []string
+	Lines []Line
 	// PolicyWarnings are how many of the policy's findings warn, every
 	// delivery's.
 	PolicyWarnings int
@@ -144,7 +155,7 @@ func Overall(results []Result, job string) Run {
 		if r.Status == Failure {
 			run.Status = Failure
 		}
-		run.Lines = append(run.Lines, r.Line())
+		run.Lines = append(run.Lines, Line{Text: r.Line(), Links: r.Links})
 		run.PolicyWarnings += r.PolicyWarnings
 	}
 	switch {

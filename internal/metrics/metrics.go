@@ -84,7 +84,7 @@ var _ Recorder = API{}
 func Endpoint(uiURL, url string) (string, error) {
 	switch {
 	case uiURL != "" && url != "":
-		return "", fmt.Errorf("the WaaS UI's URL and a metrics URL are both set: record to one, unset the other")
+		return "", fmt.Errorf("dashboards.deliveries: the WaaS UI and a custom endpoint are both set: record to one")
 	case uiURL != "":
 		return strings.TrimSuffix(uiURL, "/") + api.Record, nil
 	}

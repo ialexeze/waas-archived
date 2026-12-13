@@ -65,14 +65,24 @@ function query(f: Record<string, string>): string {
 // SignInNeeded is a read refused for want of a session.
 export class SignInNeeded extends Error {}
 
-async function get<T>(path: string): Promise<T> {
+async function fetchOK(path: string): Promise<Response> {
   const resp = await fetch(path, { headers: { Accept: "application/json" } });
   if (!resp.ok) {
     const body = await resp.json().catch(() => ({}));
     const message = body.error ?? `${resp.status} ${resp.statusText}`;
     throw resp.status === 401 && body.login ? new SignInNeeded(message) : new Error(message);
   }
-  return resp.json();
+  return resp;
+}
+
+async function get<T>(path: string): Promise<T> {
+  return (await fetchOK(path)).json();
+}
+
+// Page is a page of rows, and how many there are on every page.
+export interface Page<T> {
+  rows: T[];
+  total: number;
 }
 
 export interface Provider {
@@ -105,9 +115,13 @@ async function signOut() {
 }
 
 export const api = {
-  // deliveries is a page of them: limit from the offset-th newest.
-  deliveries: (f: Filters, offset: number, limit: number) =>
-    get<Delivery[]>("/api/deliveries" + query({ ...f, offset: String(offset), limit: String(limit) })),
+  // deliveries is a page of them, q searching them: limit from the
+  // offset-th newest.
+  deliveries: async (f: Filters, q: string, offset: number, limit: number): Promise<Page<Delivery>> => {
+    const resp = await fetchOK("/api/deliveries" + query({ ...f, q, offset: String(offset), limit: String(limit) }));
+    const rows: Delivery[] = await resp.json();
+    return { rows, total: Number(resp.headers.get("X-Total-Count") ?? rows.length) };
+  },
   summary: (f: Filters) => get<Summary>("/api/summary" + query({ ...f })),
   current: () => get<Delivery[]>("/api/current"),
   me,

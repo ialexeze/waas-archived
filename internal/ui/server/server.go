@@ -167,7 +167,8 @@ func (s *Server) at(stamp string) (time.Time, error) {
 	return time.Time{}, fmt.Errorf("timestamp %q is not a time", stamp)
 }
 
-// list is the deliveries the query matches, newest first.
+// list is the deliveries the query matches, newest first; X-Total-Count
+// is how many it matches, every page.
 func (s *Server) list(w http.ResponseWriter, r *http.Request) {
 	f, err := s.filter(r)
 	if err != nil {
@@ -196,6 +197,12 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	total, err := s.Store.Count(r.Context(), f)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	w.Header().Set("X-Total-Count", strconv.Itoa(total))
 	writeJSON(w, http.StatusOK, orEmpty(recs))
 }
 
@@ -233,11 +240,13 @@ func (s *Server) ready(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write([]byte("ok\n"))
 }
 
-// filter is the query's environment, service, status and since: 24h, 7d,
-// 30d, any Go duration, or all; default 30d.
+// filter is the query's environment, service, status, q (a search of the
+// service, environment, who triggered it and the commit) and since: 24h,
+// 7d, 30d, any Go duration, or all; default 30d.
 func (s *Server) filter(r *http.Request) (store.Filter, error) {
 	q := r.URL.Query()
-	f := store.Filter{Environment: q.Get("environment"), Service: q.Get("service"), Status: q.Get("status")}
+	f := store.Filter{Environment: q.Get("environment"), Service: q.Get("service"), Status: q.Get("status"),
+		Search: strings.TrimSpace(q.Get("q"))}
 	since := q.Get("since")
 	if since == "" {
 		since = "30d"

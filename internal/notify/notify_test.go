@@ -8,16 +8,24 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/rollwright/waas/internal/dashboard"
 )
+
+// plain writes a link as its text and URL.
+func plain(url, text string) string { return text + " (" + url + ")" }
 
 func TestText(t *testing.T) {
 	m := Message{Title: Title("workload"), Status: Success, Service: "shop", Environment: "staging", Actor: "dev",
-		Services: []string{"api-staging: built x:1", "web-staging: unchanged"}}
+		Services: []Line{{Text: "api-staging: built x:1", Links: []dashboard.Link{{Label: "Argo CD live deployment", URL: "https://argo/a"},
+			{Label: "WaaS deliveries", URL: "https://waas/a"}}}, {Text: "web-staging: unchanged"}}}
 	want := "Delivery Notification\n\nService: shop\nEnvironment: staging\nStatus: ✅ Delivery succeeded\n" +
-		"• api-staging: built x:1\n• web-staging: unchanged\n\nTriggered by: @dev"
-	if got := m.Text(); got != want {
+		"• api-staging: built x:1 · Argo CD live deployment (https://argo/a) · WaaS deliveries (https://waas/a)\n" +
+		"• web-staging: unchanged\n\nTriggered by: @dev"
+	if got := m.Text(plain); got != want {
 		t.Fatalf("got\n%s\nwant\n%s", got, want)
 	}
 }
@@ -63,7 +71,7 @@ func TestSlack(t *testing.T) {
 		t.Fatalf("payload %+v", got)
 	}
 	a := got.Attachments[0]
-	if a.Color != "danger" || a.Text != m.Text() || len(a.Fields) != 2 ||
+	if a.Color != "danger" || a.Text != m.Text(slackLink) || len(a.Fields) != 2 ||
 		a.Fields[0].Value != "<https://github.com/acme/shop/commit/abcdef0123|abcdef0>" ||
 		a.Fields[1].Value != "<https://github.com/acme/shop/actions/runs/9|open>" {
 		t.Fatalf("attachment %+v", a)
@@ -86,13 +94,14 @@ func TestSlackRefusedKeepsWebhookOut(t *testing.T) {
 }
 
 func TestOverall(t *testing.T) {
-	built := Result{Service: "api-staging", Environment: "staging", Outcome: "built", Status: Success, Image: "r/api:1"}
+	link := dashboard.Link{Label: "WaaS deliveries", URL: "https://waas/a"}
+	built := Result{Service: "api-staging", Environment: "staging", Outcome: "built", Status: Success, Image: "r/api:1", Links: []dashboard.Link{link}}
 	same := Result{Service: "web-staging", Environment: "staging", Outcome: "unchanged", Status: Success}
 	failed := Result{Service: "job-staging", Environment: "staging", Outcome: "build-needed", Status: Failure}
 
 	run := Overall([]Result{built, same}, Success)
 	if run.Status != Success || !run.Changed || !run.Notify || run.Environment != "staging" ||
-		strings.Join(run.Lines, "|") != "api-staging: built r/api:1|web-staging: unchanged" {
+		!reflect.DeepEqual(run.Lines, []Line{{Text: "api-staging: built r/api:1", Links: []dashboard.Link{link}}, {Text: "web-staging: unchanged"}}) {
 		t.Fatalf("%+v", run)
 	}
 	if run := Overall([]Result{same}, Success); run.Notify || run.Changed {
@@ -116,7 +125,7 @@ func TestOverall(t *testing.T) {
 
 func TestExpect(t *testing.T) {
 	got := Expect([]Result{{Service: "b", Status: Success}}, []string{"a", "b"})
-	if len(got) != 2 || got[0] != (Result{Service: "a", Status: Failure}) || Overall(got, "").Status != Failure {
+	if len(got) != 2 || !reflect.DeepEqual(got[0], Result{Service: "a", Status: Failure}) || Overall(got, "").Status != Failure {
 		t.Fatalf("%+v", got)
 	}
 }
@@ -164,11 +173,11 @@ func TestText_PolicyWarnings(t *testing.T) {
 		t.Fatalf("summed: %d", run.PolicyWarnings)
 	}
 	for n, want := range map[int]string{1: "⚠️ 1 policy warning: see", 3: "⚠️ 3 policy warnings: see"} {
-		if got := (Message{Status: Success, PolicyWarnings: n}).Text(); !strings.Contains(got, want) {
+		if got := (Message{Status: Success, PolicyWarnings: n}).Text(plain); !strings.Contains(got, want) {
 			t.Errorf("%d:\n%s", n, got)
 		}
 	}
-	if got := (Message{Status: Success}).Text(); strings.Contains(got, "policy") {
+	if got := (Message{Status: Success}).Text(plain); strings.Contains(got, "policy") {
 		t.Errorf("none:\n%s", got)
 	}
 }

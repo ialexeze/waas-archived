@@ -83,6 +83,30 @@ func (p *Postgres) Add(ctx context.Context, r Record) (Record, error) {
 }
 
 func (p *Postgres) List(ctx context.Context, f Filter) ([]Record, error) {
+	where, args := conditions(f)
+	q := "SELECT " + columns + " FROM deliveries" + where + " ORDER BY at DESC, id DESC"
+	if f.Limit > 0 {
+		args = append(args, f.Limit)
+		q += fmt.Sprintf(" LIMIT $%d", len(args))
+	}
+	if f.Offset > 0 {
+		args = append(args, f.Offset)
+		q += fmt.Sprintf(" OFFSET $%d", len(args))
+	}
+	return p.query(ctx, q, args...)
+}
+
+func (p *Postgres) Count(ctx context.Context, f Filter) (int, error) {
+	where, args := conditions(f)
+	var n int
+	if err := p.pool.QueryRow(ctx, "SELECT count(*) FROM deliveries"+where, args...).Scan(&n); err != nil {
+		return 0, fmt.Errorf("counting deliveries: %w", err)
+	}
+	return n, nil
+}
+
+// conditions are f as a WHERE clause, "" for none, and its arguments.
+func conditions(f Filter) (string, []any) {
 	var where []string
 	var args []any
 	add := func(cond string, v any) {
@@ -101,20 +125,15 @@ func (p *Postgres) List(ctx context.Context, f Filter) ([]Record, error) {
 	if !f.Since.IsZero() {
 		add("at >= $%d", f.Since)
 	}
-	q := "SELECT " + columns + " FROM deliveries"
-	if len(where) > 0 {
-		q += " WHERE " + strings.Join(where, " AND ")
+	if f.Search != "" {
+		// The search is a part of the text: % and _ in it are themselves.
+		like := "%" + strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(f.Search) + "%"
+		add("(service ILIKE $%[1]d OR environment ILIKE $%[1]d OR triggered_by ILIKE $%[1]d OR commit_hash ILIKE $%[1]d)", like)
 	}
-	q += " ORDER BY at DESC, id DESC"
-	if f.Limit > 0 {
-		args = append(args, f.Limit)
-		q += fmt.Sprintf(" LIMIT $%d", len(args))
+	if len(where) == 0 {
+		return "", args
 	}
-	if f.Offset > 0 {
-		args = append(args, f.Offset)
-		q += fmt.Sprintf(" OFFSET $%d", len(args))
-	}
-	return p.query(ctx, q, args...)
+	return " WHERE " + strings.Join(where, " AND "), args
 }
 
 func (p *Postgres) Current(ctx context.Context) ([]Record, error) {

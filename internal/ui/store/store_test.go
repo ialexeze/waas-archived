@@ -57,6 +57,16 @@ func contract(t *testing.T, s Store) {
 		"a page":       {Filter{Limit: 2, Offset: 1}, 2},
 		"past the end": {Filter{Offset: 9}, 0},
 		"all of them":  {Filter{Environment: "staging", Service: "api", Status: "success"}, 1},
+		// Search finds a part of the service, environment, who triggered it
+		// or the commit, in any case; % and _ are themselves.
+		"search a service":     {Filter{Search: "API"}, 3},
+		"search environments":  {Filter{Search: "prod"}, 1},
+		"search who":           {Filter{Search: "DEV"}, 4},
+		"search a commit":      {Filter{Search: "bcde"}, 4},
+		"search with others":   {Filter{Search: "we", Environment: "staging"}, 1},
+		"search a wildcard":    {Filter{Search: "a%i"}, 0},
+		"search an underscore": {Filter{Search: "a_i"}, 0},
+		"search nothing like":  {Filter{Search: "nope"}, 0},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got, err := s.List(ctx, tc.f)
@@ -64,6 +74,11 @@ func contract(t *testing.T, s Store) {
 			assert.Len(t, got, tc.want)
 		})
 	}
+
+	// Count is every match, whatever the page.
+	n, err := s.Count(ctx, Filter{Service: "api", Limit: 1, Offset: 1})
+	require.NoError(t, err)
+	assert.Equal(t, 3, n)
 
 	// A page starts where the one before it ended.
 	page, err := s.List(ctx, Filter{Limit: 2, Offset: 2})

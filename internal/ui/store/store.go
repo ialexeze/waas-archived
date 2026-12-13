@@ -4,7 +4,9 @@ package store
 
 import (
 	"context"
+	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -26,6 +28,9 @@ type Record struct {
 // Filter narrows a List. Empty fields match everything.
 type Filter struct {
 	Environment, Service, Status string
+	// Search matches a record whose service, environment, who triggered it
+	// or commit contains it, in any case.
+	Search string
 	// Since is the earliest At; zero is no bound.
 	Since time.Time
 	// Limit is the most records returned, newest first; 0 is no limit.
@@ -39,7 +44,10 @@ func (f Filter) Match(r Record) bool {
 	return (f.Environment == "" || r.Environment == f.Environment) &&
 		(f.Service == "" || r.Service == f.Service) &&
 		(f.Status == "" || r.Status == f.Status) &&
-		(f.Since.IsZero() || !r.At.Before(f.Since))
+		(f.Since.IsZero() || !r.At.Before(f.Since)) &&
+		(f.Search == "" || slices.ContainsFunc([]string{r.Service, r.Environment, r.TriggeredBy, r.Commit}, func(v string) bool {
+			return strings.Contains(strings.ToLower(v), strings.ToLower(f.Search))
+		}))
 }
 
 // Store keeps Records.
@@ -48,6 +56,8 @@ type Store interface {
 	Add(ctx context.Context, r Record) (Record, error)
 	// List is the records f matches, newest first.
 	List(ctx context.Context, f Filter) ([]Record, error)
+	// Count is how many records f matches, ignoring its Limit and Offset.
+	Count(ctx context.Context, f Filter) (int, error)
 	// Current is each environment's latest successful delivery of each
 	// service: what it runs now, as far as WaaS knows.
 	Current(ctx context.Context) ([]Record, error)
@@ -89,6 +99,12 @@ func (m *Memory) List(_ context.Context, f Filter) ([]Record, error) {
 		out = out[:f.Limit]
 	}
 	return out, nil
+}
+
+func (m *Memory) Count(ctx context.Context, f Filter) (int, error) {
+	f.Limit, f.Offset = 0, 0
+	all, err := m.List(ctx, f)
+	return len(all), err
 }
 
 func (m *Memory) Current(ctx context.Context) ([]Record, error) {

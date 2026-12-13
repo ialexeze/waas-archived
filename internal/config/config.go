@@ -19,6 +19,7 @@ import (
 
 	"github.com/spf13/pflag"
 
+	"github.com/rollwright/waas/internal/dashboard"
 	"github.com/rollwright/waas/internal/sign"
 	"github.com/rollwright/waas/internal/strict"
 )
@@ -39,8 +40,47 @@ type Config struct {
 	Notify   *Notify  `yaml:"notify" json:"notify,omitempty"`
 	// Plan is the plan's file: plan writes it (--output), deliver reads it
 	// (--plan).
-	Plan   string  `yaml:"plan" json:"plan,omitempty"`
-	GitLab *GitLab `yaml:"gitlab" json:"gitlab,omitempty"`
+	Plan       string      `yaml:"plan" json:"plan,omitempty"`
+	GitLab     *GitLab     `yaml:"gitlab" json:"gitlab,omitempty"`
+	Dashboards *Dashboards `yaml:"dashboards" json:"dashboards,omitempty"`
+}
+
+// Dashboards are where a delivery can be seen: the GitOps controller's view
+// of what runs, and where deliveries are recorded, each linked from the
+// delivery's summary and notice.
+type Dashboards struct {
+	GitOps     *Dashboard  `yaml:"gitops" json:"gitops,omitempty"`
+	Deliveries *Deliveries `yaml:"deliveries" json:"deliveries,omitempty"`
+}
+
+// Dashboard is the GitOps controller's: Name, such as Argo CD, and URL, a
+// template of the delivery's app, with {environment}, {app} (the values
+// file's name) and {service} filled in.
+type Dashboard struct {
+	Name string `yaml:"name" json:"name,omitempty"`
+	URL  string `yaml:"url" json:"url,omitempty"`
+}
+
+// Deliveries is where deliveries are recorded and seen: the WaaS UI, or a
+// system of your own. One of the two.
+type Deliveries struct {
+	WaaS   *WaaSDeliveries   `yaml:"waas" json:"waas,omitempty"`
+	Custom *CustomDeliveries `yaml:"custom" json:"custom,omitempty"`
+}
+
+// WaaSDeliveries is the WaaS UI, at URL: deliveries are recorded at
+// <URL>/api/record and seen at its page for the service.
+type WaaSDeliveries struct {
+	URL string `yaml:"url" json:"url,omitempty"`
+}
+
+// CustomDeliveries is a system of your own, Name: each delivery is posted
+// to URL as it is, and seen at ServiceLink, a template, else at the URL the
+// endpoint answers with.
+type CustomDeliveries struct {
+	Name        string `yaml:"name" json:"name,omitempty"`
+	URL         string `yaml:"url" json:"url,omitempty"`
+	ServiceLink string `yaml:"service_link" json:"service_link,omitempty"`
 }
 
 // Repository is the repository delivering.
@@ -87,11 +127,10 @@ type Services struct {
 
 // Deliver is how deliveries run.
 type Deliver struct {
-	Promote      *bool     `yaml:"promote" json:"promote,omitempty"`
-	Compare      string    `yaml:"compare" json:"compare,omitempty"`
-	DashboardURL string    `yaml:"dashboard_url" json:"dashboard_url,omitempty"`
-	Packages     *Packages `yaml:"packages" json:"packages,omitempty"`
-	Signing      *Signing  `yaml:"signing" json:"signing,omitempty"`
+	Promote  *bool     `yaml:"promote" json:"promote,omitempty"`
+	Compare  string    `yaml:"compare" json:"compare,omitempty"`
+	Packages *Packages `yaml:"packages" json:"packages,omitempty"`
+	Signing  *Signing  `yaml:"signing" json:"signing,omitempty"`
 }
 
 // Signing is how images are signed: with a key, or keyless; unset, they
@@ -184,7 +223,6 @@ func (c *Config) settings() []setting {
 	if d := c.Deliver; d != nil {
 		addBool("deliver.promote", "promote", d.Promote)
 		add("deliver.compare", "compare", d.Compare)
-		add("deliver.dashboard_url", "dashboard-url", d.DashboardURL)
 		if p := d.Packages; p != nil {
 			addBool("deliver.packages.github", "github-packages", p.GitHub)
 			addList("deliver.packages.nuget_sources", "nuget-source", p.NuGetSources)
@@ -198,6 +236,22 @@ func (c *Config) settings() []setting {
 				add("deliver.signing.keyless.issuer", "signing-issuer", k.Issuer)
 			}
 			addBool("deliver.signing.sbom", "sbom", s.SBOM)
+		}
+	}
+	if d := c.Dashboards; d != nil {
+		if g := d.GitOps; g != nil {
+			add("dashboards.gitops.name", "gitops-dashboard-name", g.Name)
+			add("dashboards.gitops.url", "gitops-dashboard", g.URL)
+		}
+		if v := d.Deliveries; v != nil {
+			if w := v.WaaS; w != nil {
+				add("dashboards.deliveries.waas.url", "waas-url", w.URL)
+			}
+			if c := v.Custom; c != nil {
+				add("dashboards.deliveries.custom.name", "deliveries-name", c.Name)
+				add("dashboards.deliveries.custom.url", "deliveries-url", c.URL)
+				add("dashboards.deliveries.custom.service_link", "deliveries-link", c.ServiceLink)
+			}
 		}
 	}
 	if n := c.Notify; n != nil {
@@ -306,6 +360,7 @@ func Load(path string) (*Config, error) {
 			problems = append(problems, "deliver.signing: "+err.Error())
 		}
 	}
+	problems = append(problems, c.Dashboards.problems()...)
 	if len(problems) > 0 {
 		return nil, invalid(path, problems)
 	}
@@ -383,4 +438,38 @@ func FromGitOps(dir string) (*Config, error) {
 // invalid is the error of a file with problems, one per line.
 func invalid(path string, problems []string) error {
 	return errors.New(path + " is not a valid waas.yaml:\n  - " + strings.Join(problems, "\n  - "))
+}
+
+// problems are what's wrong with d: a dashboard without its URL, a URL
+// that isn't one (an http or https address), and deliveries that aren't
+// exactly one of waas and custom.
+func (d *Dashboards) problems() []string {
+	if d == nil {
+		return nil
+	}
+	var out []string
+	check := func(field, u string) {
+		if u == "" {
+			out = append(out, field+" is missing")
+		} else if err := dashboard.CheckURL(u); err != nil {
+			out = append(out, field+": "+err.Error())
+		}
+	}
+	if g := d.GitOps; g != nil {
+		check("dashboards.gitops.url", g.URL)
+	}
+	if v := d.Deliveries; v != nil {
+		switch {
+		case (v.WaaS == nil) == (v.Custom == nil):
+			out = append(out, "dashboards.deliveries: one of waas: {url} and custom: {name, url, service_link}")
+		case v.WaaS != nil:
+			check("dashboards.deliveries.waas.url", v.WaaS.URL)
+		default:
+			check("dashboards.deliveries.custom.url", v.Custom.URL)
+			if l := v.Custom.ServiceLink; l != "" {
+				check("dashboards.deliveries.custom.service_link", l)
+			}
+		}
+	}
+	return out
 }

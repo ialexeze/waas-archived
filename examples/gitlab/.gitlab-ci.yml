@@ -2,11 +2,11 @@
 # examples/minimal, delivered from GitLab to the project's own registry. Its
 # waas.yaml, beside it, says where the GitOps repository is.
 # GIT_TOKEN (a token that reads and pushes the GitOps repository) is the
-# project's CI/CD variable, masked; SLACK_WEBHOOK_URL, WAAS_API_URL (or
-# WAAS_METRICS_URL) and WAAS_API_KEY too, when wanted.
+# project's CI/CD variable, masked; SLACK_WEBHOOK_URL and WAAS_API_KEY too,
+# when wanted.
 #
 # The file signs keyless and trusts GitHub's workflow identities: delivering
-# from GitLab, set metadata.signing.keyless's identity and issuer to GitLab's
+# from GitLab, set waas.yaml's deliver.signing.keyless identity and issuer to GitLab's
 # (https://gitlab.com), or a promotion can't verify an image and builds it.
 include:
   - remote: https://raw.githubusercontent.com/rollwright/waas/v0/templates/gitlab/delivery.yml

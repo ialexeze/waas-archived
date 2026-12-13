@@ -27,7 +27,7 @@ type Message struct {
 	Service     string
 	Environment string
 	// Services is each service's line, for a run that delivered several.
-	Services []string
+	Services []Line
 	// Actor is who started the run.
 	Actor string
 	// Commit is the commit, linked to CommitURL; RunURL is the run's page.
@@ -53,8 +53,9 @@ func (m Message) Headline() string {
 	return "⚠️ " + m.Title + " skipped"
 }
 
-// Text is the notice's body.
-func (m Message) Text() string {
+// Text is the notice's body, each service's links written by link (its
+// URL and its text, in the channel's markup).
+func (m Message) Text(link func(url, text string) string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s Notification\n\n", m.Title)
 	if m.Service != "" {
@@ -65,7 +66,11 @@ func (m Message) Text() string {
 	}
 	fmt.Fprintf(&b, "Status: %s\n", m.Headline())
 	for _, s := range m.Services {
-		fmt.Fprintf(&b, "• %s\n", s)
+		line := s.Text
+		for _, l := range s.Links {
+			line += " · " + link(l.URL, l.Label)
+		}
+		fmt.Fprintf(&b, "• %s\n", line)
 	}
 	if n := m.PolicyWarnings; n > 0 {
 		what := "policy warnings"

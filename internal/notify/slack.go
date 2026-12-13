@@ -39,7 +39,7 @@ type slackPayload struct {
 
 // Payload is m as the webhook takes it.
 func (Slack) Payload(m Message) any {
-	att := slackAttachment{Color: color(m.Status), Text: m.Text()}
+	att := slackAttachment{Color: color(m.Status), Text: m.Text(slackLink)}
 	if m.Commit != "" {
 		v := short(m.Commit)
 		if m.CommitURL != "" {
@@ -56,6 +56,9 @@ func (Slack) Payload(m Message) any {
 	}
 	return slackPayload{Text: text, Attachments: []slackAttachment{att}}
 }
+
+// slackLink is a link in Slack's markup: <url|text>.
+func slackLink(url, text string) string { return "<" + url + "|" + text + ">" }
 
 // Notify posts m; any status but 2xx is an error.
 func (s Slack) Notify(ctx context.Context, m Message) error {

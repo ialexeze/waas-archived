@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, SignInNeeded, type Delivery, type Filters, type Summary } from "./api";
-import { Current, Deliveries, Pager, Services, Stats, pageSize } from "./components";
+import { api, SignInNeeded, type Delivery, type Filters, type Page, type Summary } from "./api";
+import { CardHead, Current, Deliveries, matches, NoMatch, Pager, Services, Stats, pageSize, useDebounced } from "./components";
 import { DailyChart } from "./DailyChart";
 
 const ranges = [
@@ -45,18 +45,25 @@ function rangeStart(since: string): Date | null {
 export function App({ user, onSignedOut }: { user?: string; onSignedOut: () => void }) {
   const [filters, setFilters] = useState<Filters>(readFilters);
   const [summary, setSummary] = useState<Summary | null>(null);
-  const [deliveries, setDeliveries] = useState<Delivery[]>([]);
-  // page is the deliveries' page, from 1; a new filter starts it again.
+  const [deliveries, setDeliveries] = useState<Page<Delivery>>({ rows: [], total: 0 });
+  // page is the deliveries' page, from 1; a new filter or search starts it
+  // again.
   const [page, setPage] = useState(1);
+  // Each table's search: running now and services search what's loaded;
+  // deliveries ask the API, once typing settles.
+  const [currentSearch, setCurrentSearch] = useState("");
+  const [servicesSearch, setServicesSearch] = useState("");
+  const [deliveriesSearch, setDeliveriesSearch] = useState("");
+  const deliveriesQuery = useDebounced(deliveriesSearch.trim(), 300);
   const [current, setCurrent] = useState<Delivery[]>([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
 
-  const load = useCallback(async (f: Filters, page: number) => {
+  const load = useCallback(async (f: Filters, page: number, q: string) => {
     setLoading(true);
     try {
       const size = pageSize.deliveries;
-      const [s, d, c] = await Promise.all([api.summary(f), api.deliveries(f, (page - 1) * size, size), api.current()]);
+      const [s, d, c] = await Promise.all([api.summary(f), api.deliveries(f, q, (page - 1) * size, size), api.current()]);
       setSummary(s);
       setDeliveries(d);
       setCurrent(c);
@@ -71,10 +78,10 @@ export function App({ user, onSignedOut }: { user?: string; onSignedOut: () => v
 
   useEffect(() => {
     writeFilters(filters);
-    load(filters, page);
-    const id = setInterval(() => load(filters, page), 30_000);
+    load(filters, page, deliveriesQuery);
+    const id = setInterval(() => load(filters, page, deliveriesQuery), 30_000);
     return () => clearInterval(id);
-  }, [filters, page, load]);
+  }, [filters, page, deliveriesQuery, load]);
 
   const set = (patch: Partial<Filters>) => {
     setFilters((f) => ({ ...f, ...patch }));
@@ -85,7 +92,13 @@ export function App({ user, onSignedOut }: { user?: string; onSignedOut: () => v
   const environments = [...new Set(current.map((d) => d.environment).concat(summary?.by_service.map((s) => s.environment) ?? []))].sort();
   const services = [...new Set(current.map((d) => d.service).concat(summary?.by_service.map((s) => s.service) ?? []))].sort();
   const currentShown = current.filter(
-    (d) => (!filters.environment || d.environment === filters.environment) && (!filters.service || d.service === filters.service),
+    (d) =>
+      (!filters.environment || d.environment === filters.environment) &&
+      (!filters.service || d.service === filters.service) &&
+      matches(currentSearch, d.service, d.environment, d.triggered_by, d.commit_hash),
+  );
+  const servicesShown = (summary?.by_service ?? []).filter((s) =>
+    matches(servicesSearch, s.service, s.environment, s.last.triggered_by, s.last.commit_hash),
   );
 
   return (
@@ -158,21 +171,40 @@ export function App({ user, onSignedOut }: { user?: string; onSignedOut: () => v
             <DailyChart days={summary.by_day} from={rangeStart(filters.since)} />
           </section>
           <section className="card">
-            <h2>Running now</h2>
+            <CardHead title="Running now" search={currentSearch} onSearch={setCurrentSearch} />
             <p className="muted small">Each environment's latest successful delivery of each service.</p>
-            <Current key={filterKey} rows={currentShown} onService={(service) => set({ service })} />
+            {currentSearch.trim() && !currentShown.length ? (
+              <NoMatch search={currentSearch} />
+            ) : (
+              <Current key={filterKey + currentSearch} rows={currentShown} onService={(service) => set({ service })} />
+            )}
           </section>
           <section className="card">
-            <h2>Services</h2>
-            <Services key={filterKey} rows={summary.by_service} onService={(service) => set({ service })} />
+            <CardHead title="Services" search={servicesSearch} onSearch={setServicesSearch} />
+            {servicesSearch.trim() && !servicesShown.length ? (
+              <NoMatch search={servicesSearch} />
+            ) : (
+              <Services key={filterKey + servicesSearch} rows={servicesShown} onService={(service) => set({ service })} />
+            )}
           </section>
           <section className="card">
-            <h2>Recent deliveries</h2>
-            <Deliveries
-              rows={deliveries}
-              pager={<Pager page={page} size={pageSize.deliveries} total={summary.total} onPage={setPage} />}
-              onService={(service) => set({ service })}
+            <CardHead
+              title="Recent deliveries"
+              search={deliveriesSearch}
+              onSearch={(q) => {
+                setDeliveriesSearch(q);
+                setPage(1);
+              }}
             />
+            {deliveriesQuery && !deliveries.rows.length ? (
+              <NoMatch search={deliveriesQuery} />
+            ) : (
+              <Deliveries
+                rows={deliveries.rows}
+                pager={<Pager page={page} size={pageSize.deliveries} total={deliveries.total} onPage={setPage} />}
+                onService={(service) => set({ service })}
+              />
+            )}
           </section>
         </main>
       )}

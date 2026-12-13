@@ -17,7 +17,8 @@ func flags() *pflag.FlagSet {
 	fs.String("git-ref", "main", "")
 	fs.String("registry", "", "")
 	fs.String("services-dir", "", "")
-	fs.String("dashboard-url", "", "")
+	fs.String("gitops-dashboard", "", "")
+	fs.String("waas-url", "", "")
 	fs.Bool("promote", true, "")
 	fs.StringSlice("nuget-source", nil, "")
 	fs.Int("attempts", 3, "")
@@ -46,8 +47,10 @@ func TestApply_Layers(t *testing.T) {
 	f := false
 	local := &Config{Registry: "local.example/r", Services: &Services{Dir: "services"}, Deliver: &Deliver{Promote: &f}}
 	gitops := &Config{Registry: "gitops.example/r", Services: &Services{Dir: "other"},
-		Deliver: &Deliver{DashboardURL: "https://cd.example/{app}", Promote: &[]bool{true}[0], Packages: &Packages{NuGetSources: []string{"a", "b"}}},
-		GitOps:  &GitOps{Attempts: 5}}
+		Deliver: &Deliver{Promote: &[]bool{true}[0], Packages: &Packages{NuGetSources: []string{"a", "b"}}},
+		GitOps:  &GitOps{Attempts: 5},
+		Dashboards: &Dashboards{GitOps: &Dashboard{URL: "https://cd.example/{app}"},
+			Deliveries: &Deliveries{WaaS: &WaaSDeliveries{URL: "https://waas.example"}}}}
 	if err := local.Apply(fs); err != nil {
 		t.Fatal(err)
 	}
@@ -58,13 +61,14 @@ func TestApply_Layers(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, want := range map[string]string{
-		"registry":      "flag.example/r",
-		"services-dir":  "services",
-		"git-ref":       "main",
-		"promote":       "false",
-		"dashboard-url": "https://cd.example/{app}",
-		"nuget-source":  "[a,b]",
-		"attempts":      "5",
+		"registry":         "flag.example/r",
+		"services-dir":     "services",
+		"git-ref":          "main",
+		"promote":          "false",
+		"gitops-dashboard": "https://cd.example/{app}",
+		"waas-url":         "https://waas.example",
+		"nuget-source":     "[a,b]",
+		"attempts":         "5",
 	} {
 		if got := value(fs, name); got != want {
 			t.Errorf("%s = %q, want %q", name, got, want)
@@ -104,6 +108,32 @@ func TestLoad_Strict(t *testing.T) {
 	}
 	if c.GitOps.Repo != "acme/gitops" || *c.Deliver.Promote || !reflect.DeepEqual(c.Deliver.Packages.NuGetSources, []string{"a"}) {
 		t.Errorf("loaded %+v", c)
+	}
+}
+
+// Each dashboard needs an http or https URL; deliveries are one of waas
+// and custom. A file setting them well loads.
+func TestLoad_Dashboards(t *testing.T) {
+	dir := t.TempDir()
+	for body, want := range map[string]string{
+		"dashboards: { gitops: { name: Argo CD } }":                                            "dashboards.gitops.url is missing",
+		"dashboards: { gitops: { url: 'argocd.acme.com/{app}' } }":                             `dashboards.gitops.url: "argocd.acme.com/{app}" is not an http or https address`,
+		"dashboards: { deliveries: {} }":                                                       "dashboards.deliveries: one of waas: {url} and custom",
+		"dashboards: { deliveries: { waas: { url: https://w }, custom: { url: https://c } } }": "dashboards.deliveries: one of waas",
+		"dashboards: { deliveries: { custom: { name: G } } }":                                  "dashboards.deliveries.custom.url is missing",
+		"dashboards: { deliveries: { custom: { url: https://c, service_link: '***/x' } } }":    "dashboards.deliveries.custom.service_link",
+		"dashboards: { deliveries: { waas: { url: https://w, audience: x } } }":                `unknown field "audience"`,
+	} {
+		if _, err := Load(write(t, dir, "waas.yaml", body+"\n")); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: err = %v, want %q", body, err, want)
+		}
+	}
+	ok := write(t, dir, "ok.yaml", `dashboards:
+  gitops: { name: Argo CD, url: "https://argocd.acme.com/applications/argocd/{app}-{environment}" }
+  deliveries: { custom: { name: Grafana, url: https://metrics.acme.com/d, service_link: "https://grafana.acme.com/d?var-service={service}" } }
+`)
+	if c, err := Load(ok); err != nil || c.Dashboards.Deliveries.Custom.Name != "Grafana" {
+		t.Errorf("%+v, %v", c, err)
 	}
 }
 
