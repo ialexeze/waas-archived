@@ -16,8 +16,6 @@ A service's repository doesn't own its delivery: the platform does. The reposito
 
 It all runs in your CI, where the code lives: no servers to run, no access to your cluster. **WaaS** gets it to GitOps and leaves it there, for Argo CD or Flux to roll out.
 
-WaaS's job ends at the GitOps commit: every service goes the same way, through one pipeline, up to the tag it writes. What happens after it isn't WaaS's: how the change rolls out (canary, blue-green), traffic, health and rollback in the cluster, and the admission policy that checks signatures.
-
 ## Plan, deliver, notify
 
 WaaS is one program, the `waas` CLI, and delivering is two commands, or three:
@@ -28,13 +26,15 @@ waas deliver --plan plan.json --service api --gitops-repo acme/gitops --result r
 waas notify --results results                                                                     # optional
 ```
 
+Each command hands the next a file, so each can run in its own job, on its own machine: `plan` writes `plan.json`; each `deliver`, one per service, reads it and writes its result into `results/`; `notify` reads `results/` and sends one notice for the run.
+
 <p align="center">
   <img src="./assets/flow.svg" alt="Plan, then Deliver, then optionally Notify" width="720" />
 </p>
 
-- **Plan.** Resolves what each service should do: remain unchanged, promote an existing image, build a new one, or import the image it's given. Checks configuration, delivery rules and permissions before anything runs.
-- **Deliver.** Executes one service's plan. Promotes, builds or imports, tests, pushes and signs the image, attests its SBOM, then updates its image reference in GitOps, unless the service says something else writes it.
-- **Notify.** Optionally sends one Slack summary of the run, including changed and failed services.
+- **Plan.** Resolves what each service should do: remain unchanged, promote an existing image, build a new one, or import the image it's given. Checks configuration, delivery rules and permissions before anything runs. [See more](docs/reference/cli.md#waas-plan)
+- **Deliver.** Executes one service's plan. Promotes, builds or imports, tests, pushes and signs the image, attests its SBOM, then updates its image reference in GitOps, unless the service says something else writes it. [See more](docs/reference/cli.md#waas-deliver)
+- **Notify.** Optionally sends one Slack summary of the run, including changed and failed services. [See more](docs/reference/cli.md#waas-notify)
 
 A plan is a decision. A delivery carries it out. The GitOps commit is the result. The GitHub workflow, the GitLab template and a shell loop all run these same commands; your CI only decides when.
 
@@ -172,74 +172,6 @@ waas notify --results results
 
 WaaS uses Docker's sign-in and nothing else: `docker login`, or a credential helper, before `waas` runs. The plan's push check uses exactly the credentials the delivery pushes with. Each platform signs in its own way: `docker/login-action` with the job's token for `ghcr.io` (the workflow's `registry` input), `google-github-actions/auth` with `token_format: access_token` then `docker/login-action` for Google's Artifact Registry ([`examples/acme`](examples/acme/delivery.yml)), `WAAS_REGISTRY_LOGIN` in GitLab, with `expand: false` ([`examples/gitlab`](examples/gitlab/.gitlab-ci.yml)).
 
-## `waas validate`
-
-```console
-waas validate --services-file services/services
-```
-
-Checks a services file, and `waas.yaml` (`-f`, else the working directory's), and lists everything wrong with them at once. `plan` and `deliver` check what they read too.
-
-## `waas plan`
-
-```console
-waas plan [-f waas.yaml] [--gitops-repo OWNER/NAME] [-o plan.json]
-```
-
-Every flag but the run's (`--branch`, `--offline`) can be a field of `waas.yaml` instead ([the reference](docs/reference/waas-file.md)).
-
-| Flag | Default | What it is |
-|---|---|---|
-| `-f` | the working directory's | WaaS's settings: a `waas.yaml`, or a directory holding one |
-| `--services-file` | the repository's name | the repository's own services file, YAML or JSON, the extension optional |
-| `--catalog` | none | the shared file a repository without its own is looked up in, by its name |
-| `--services-from` | `repository` | where those files are: `repository` (this one) or `gitops` (the GitOps repository, cloned once with `$GIT_TOKEN`) |
-| `--services-dir` | none | the directory `--services-file` and `--catalog` are in, there: relative to the GitOps repository's root, or from this repository a path of any kind |
-| `--gitops-repo` | | the GitOps repository: `owner/name` on `--gitops-host`, or a git URL; `--gitops-dir` is a checkout instead |
-| `--registry` | `$ARTIFACT_REGISTRY` | where images go, `registry/path` |
-| `--branch` | the CI's | the branch pushed |
-| `--offline` | | plan from the services file alone: no GitOps repository, registry or credentials; every service delivers |
-| `--monorepo=false`, `--service` | | the repository delivers one service, by that name: its entry, or without a services file its name alone |
-| `-o`, `--output` | stdout | write the plan to this file, for `deliver --plan` |
-| `--gitlab-pipeline` | | also write a GitLab child pipeline for the plan to this file |
-
-It prints the plan as JSON, or writes it to `--output`, and, in a CI, sets outputs such as `deliver`, `environment` and `matrix` (the services that change) and writes the summary. [Outputs](docs/reference/outputs.md) lists every one.
-
-## `waas deliver`
-
-```console
-waas deliver [-f waas.yaml] --plan plan.json --service NAME [--result FILE]
-```
-
-| Flag | Default | What it is |
-|---|---|---|
-| `--plan`, `--service` | | the plan file and the service's name in it: everything about the service comes from there, a flag given winning |
-| `--gitops-repo` | | the GitOps repository, as for `plan`; or `--gitops-dir`. The plan carries the GitOps repository's `waas.yaml` |
-| `--result` | | write how the delivery ended to this file, for `notify` |
-| `--promote` | `true` | `false` always builds |
-| `--write` | `true` | `false` pushes and signs the image only, with no GitOps repository; a service's `write: false` sets it |
-| `--github-packages`, `--nuget-source` | | the restore and the image build read GitHub Packages with `$WAAS_PACKAGE_TOKEN` |
-
-It outputs `outcome` (`unchanged`, `promoted`, `built` or `imported`) and `status`, among [others](docs/reference/outputs.md#waas-deliver). `waas.yaml`'s `dashboards` say where a delivery can be seen, and its summary links them: the GitOps controller's view of the app, and where deliveries are recorded, the [WaaS UI](docs/ui.md) or a system of your own ([Dashboards](docs/reference/waas-file.md#dashboards)). A record that fails never fails the delivery.
-
-## `waas notify`
-
-```console
-waas notify --results DIR [--expect SERVICES]
-```
-
-Reads every result in `DIR` and posts one notice to `$SLACK_WEBHOOK_URL`, only when something changed or failed. Without a webhook it posts nothing.
-
-| Flag | Default | What it is |
-|---|---|---|
-| `--results` | | the directory of `deliver --result` files: one notice for the whole run |
-| `--status` | | the delivery jobs' own result: `failure` fails the run whatever the results say |
-| `--expect` | | the services that deliver: one without a result failed, for a CI that can't say a job failed |
-| `--always` | `false` | notify even when nothing changed and nothing failed |
-| `--mention` | | who the notice calls: `@channel`, `@here`, or a Slack user or group id |
-| `--webhook` | `$SLACK_WEBHOOK_URL` | the Slack incoming webhook |
-| `--kind`, `--title` | | the notice's title; without `--results`, `--status`, `--service` and `--environment` say what it is about |
-
 ## What WaaS won't do
 
 - **Roll out.** Argo CD or Flux does that; WaaS writes the tag they read.
@@ -258,6 +190,8 @@ waas plan --branch main --merged=false --services-file services/shop --offline  
 waas plan --branch dev --services-file services/shop --gitops-dir ../gitops      # what a push to dev would change
 waas deliver --plan plan.json --service api --gitops-dir ../gitops               # against a local checkout
 ```
+
+`waas validate` lists everything wrong with a services file and `waas.yaml` at once. [The CLI reference](docs/reference/cli.md) has every command and flag.
 
 Install it with `curl -fsSL https://raw.githubusercontent.com/rollwright/waas/v0/install.sh | sh` (verified; it needs curl and cosign), or download it from the [releases](https://github.com/rollwright/waas/releases).
 
