@@ -227,7 +227,13 @@ func planOnline(cmd *cobra.Command, c ci.Context, p *services.Plan, l *config.La
 			return err
 		}
 	}
-	return dl.PlanOnline(cmd.Context(), p, dl.Online{Registry: s.Registry, Tag: o.tag, Commit: o.commit, Deps: d})
+	on := dl.Online{Registry: s.Registry, Tag: o.tag, Commit: o.commit, Deps: d, GitRef: s.GitOps.Ref}
+	if p.Proposes() {
+		if on.GitOpsRepository, on.Deps.Proposer, err = dl.ProposerFor(c, s.GitOps.Repo, src.Host, src.Token); err != nil {
+			return fmt.Errorf("plan: pull_request: %w", err)
+		}
+	}
+	return dl.PlanOnline(cmd.Context(), p, on)
 }
 
 // mergedFlag is --merged, defaulted from $WAAS_MERGED.

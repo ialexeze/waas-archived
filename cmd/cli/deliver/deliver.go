@@ -17,7 +17,6 @@ import (
 	"github.com/rollwright/waas/internal/dashboard"
 	dl "github.com/rollwright/waas/internal/deliver"
 	"github.com/rollwright/waas/internal/env"
-	"github.com/rollwright/waas/internal/forge"
 	"github.com/rollwright/waas/internal/gitops"
 	"github.com/rollwright/waas/internal/metrics"
 	"github.com/rollwright/waas/internal/notify"
@@ -209,27 +208,12 @@ func run(cmd *cobra.Command, c ci.Context, f *flags, l config.Layers) (dl.Result
 	defer done()
 	d.GitOpsDir, d.Git = g.Dir, g
 	if r.PullRequest != nil {
-		if r.GitOpsRepository, d.Proposer, err = proposer(c, src.Repo, host); err != nil {
+		if r.GitOpsRepository, d.Proposer, err = dl.ProposerFor(c, src.Repo, host, env.Get(env.GitToken, "")); err != nil {
 			return dl.Result{}, s, fmt.Errorf("deliver: pull_request: %w", err)
 		}
 	}
 	res, err := dl.Run(ctx, *r, d)
 	return res, s, err
-}
-
-// proposer is the GitOps repository's path on its forge, and what opens a
-// pull request there, signed in with $GIT_TOKEN, the token that pushes.
-func proposer(c ci.Context, repo, host string) (string, forge.Proposer, error) {
-	slug, onHost, ok := gitops.Slug(repo, host)
-	if !ok {
-		return "", nil, fmt.Errorf("gitops.repo %q is not a repository on a forge", repo)
-	}
-	f, err := ci.ForgeFor(c, onHost)
-	if err != nil {
-		return "", nil, err
-	}
-	p, err := forge.New(f.Name, f.API, env.Get(env.GitToken, ""))
-	return slug, p, err
 }
 
 // runner runs the tests, reporting to the CI.

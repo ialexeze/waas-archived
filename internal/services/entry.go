@@ -35,6 +35,7 @@ const (
 	fieldCurrent      = "current"
 	fieldNext         = "next"
 	fieldReason       = "reason"
+	fieldWaiting      = "pull_request_url"
 	fieldPreflight    = "preflight"
 	fieldPolicy       = "policy"
 )
@@ -86,6 +87,9 @@ type Change struct {
 	Next string `json:"next"`
 	// Reason is why it promotes, or why it doesn't when it could.
 	Reason string `json:"reason,omitempty"`
+	// PullRequest is the open pull request that proposes Next already, for
+	// an Unchanged service written through one; "" for none.
+	PullRequest string `json:"pull_request_url,omitempty"`
 }
 
 var _ fmt.Stringer = Change{}
@@ -104,7 +108,8 @@ func (c Change) String() string {
 
 // Change is what an online plan wrote; the zero Change for an offline one.
 func (e Entry) Change() Change {
-	return Change{Action: e.Text(fieldAction), Current: e.Text(fieldCurrent), Next: e.Text(fieldNext), Reason: e.Text(fieldReason)}
+	return Change{Action: e.Text(fieldAction), Current: e.Text(fieldCurrent), Next: e.Text(fieldNext), Reason: e.Text(fieldReason),
+		PullRequest: e.Text(fieldWaiting)}
 }
 
 // SetChange records what the service will do.
@@ -112,6 +117,9 @@ func (e Entry) SetChange(c Change) {
 	e[fieldAction], e[fieldCurrent], e[fieldNext] = c.Action, c.Current, c.Next
 	if c.Reason != "" {
 		e[fieldReason] = c.Reason
+	}
+	if c.PullRequest != "" {
+		e[fieldWaiting] = c.PullRequest
 	}
 }
 

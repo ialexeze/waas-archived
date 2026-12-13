@@ -125,3 +125,58 @@ func TestPullRequestBody(t *testing.T) {
 		t.Errorf("a long body is cut, the run linked: %d, ends %q", len(long), long[len(long)-80:])
 	}
 }
+
+// An image built from the paths as they are, waiting in an open pull
+// request, is proposed already, whatever run built it; a change to the
+// paths builds and proposes again.
+func TestProposed_AlreadyBuiltFromPaths(t *testing.T) {
+	r, d, f := setup(t, "build-5-sha-bbbbbbb")
+	r.Paths = []string{"api"}
+	r.PullRequest, r.GitOpsRepository = &services.PullRequest{}, "acme/gitops"
+	d.Proposer = &proposer{f: f, open: "https://forge.example/acme/gitops/pull/9"}
+	f.branches = map[string]string{"waas/production/api-production": "services:\n  api-production:\n    tag: build-7-sha-ddddddd\n"}
+	ran := 0
+	d.Compare = compareBy(func(from string) int { ran++; return map[string]int{"aaaaaaa": 1, "ddddddd": 0}[from] })
+	res, err := Run(context.Background(), r, d)
+	if err != nil || res.Outcome != Unchanged || res.Image.Tag != "build-7-sha-ddddddd" || res.PullRequest != "https://forge.example/acme/gitops/pull/9" {
+		t.Fatalf("%v, %+v, did %v", err, res, f.log)
+	}
+	if strings.Contains(strings.Join(f.log, "\n"), "image ") || ran == 0 {
+		t.Errorf("built: %v (compared %d)", f.log, ran)
+	}
+
+	d.Compare = compareBy(func(string) int { return 1 })
+	f.log = nil
+	if res, err := Run(context.Background(), r, d); err != nil || res.Outcome != Proposed {
+		t.Errorf("changed: %v, %+v", err, res)
+	}
+}
+
+// The plan finds the waiting pull request as deliver does, and a delivery
+// from that plan follows it; without a forge to ask, the plan builds.
+func TestPreview_ProposedAlready(t *testing.T) {
+	ctx := context.Background()
+	r, d, f := setup(t, "build-5-sha-bbbbbbb")
+	r.PullRequest, r.GitOpsRepository = &services.PullRequest{}, "acme/gitops"
+	f.branches = map[string]string{"waas/production/api-production": "services:\n  api-production:\n    tag: " + tag + "\n"}
+	if c, err := Preview(ctx, r, d); err != nil || c.Action != services.Build {
+		t.Errorf("no forge: %v, %+v", err, c)
+	}
+	d.Proposer = &proposer{f: f, open: "https://forge.example/acme/gitops/pull/7"}
+	c, err := Preview(ctx, r, d)
+	if err != nil || c.Action != services.Unchanged || c.Current != "build-1-sha-aaaaaaa" || c.Next != tag ||
+		c.PullRequest != "https://forge.example/acme/gitops/pull/7" {
+		t.Fatalf("%v, %+v", err, c)
+	}
+	r.Planned = &c.Change
+	if res, err := Run(ctx, r, d); err != nil || res.Outcome != Unchanged || res.PullRequest == "" {
+		t.Errorf("as planned: %v, %+v", err, res)
+	}
+}
+
+// compareBy compares by the commit compared from.
+type compareBy func(from string) int
+
+func (c compareBy) Changed(_ context.Context, from, _ string, _ []string) (int, error) {
+	return c(from), nil
+}
