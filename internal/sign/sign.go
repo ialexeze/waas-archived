@@ -9,8 +9,10 @@
 package sign
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"os"
 	"regexp"
 	"strings"
 
@@ -36,7 +38,8 @@ type Verifier interface {
 
 // Key signs and verifies with a cosign key reference: gcpkms://…,
 // awskms://…, hashivault://…, or a file (its password in COSIGN_PASSWORD).
-// For verifying, a file may be the public key.
+// For verifying, a file may be the public key, or the private key Sign uses:
+// Verify checks with its public half.
 type Key struct{ Ref string }
 
 var (
@@ -57,7 +60,46 @@ func (k Key) Attest(ctx context.Context, ref, sbom string) error {
 }
 
 func (k Key) Verify(ctx context.Context, ref string) error {
-	return cosign(ctx, "verify", "--key", k.Ref, "--insecure-ignore-tlog=true", ref)
+	key, done, err := k.public(ctx)
+	if err != nil {
+		return err
+	}
+	defer done()
+	return cosign(ctx, "verify", "--key", key, "--insecure-ignore-tlog=true", ref)
+}
+
+// public is the key to verify with, and what removes it once verified. A
+// KMS reference verifies as it signs, and a public key file is one already.
+// Cosign verifies only with a public key, so a private key file's public
+// half is written to a temporary file, by cosign public-key.
+func (k Key) public(ctx context.Context) (string, func(), error) {
+	none := func() {}
+	if strings.Contains(k.Ref, "://") {
+		return k.Ref, none, nil
+	}
+	pem, err := os.ReadFile(k.Ref)
+	if err != nil || !bytes.Contains(pem, []byte("PRIVATE KEY")) {
+		// A file that can't be read is cosign's to report.
+		return k.Ref, none, nil
+	}
+	pub, err := command.Output(ctx, command.Args("cosign", "public-key", "--key", k.Ref))
+	if err != nil {
+		return "", nil, fmt.Errorf("the public key of %s: %w", k.Ref, err)
+	}
+	f, err := os.CreateTemp("", "waas-*.pub")
+	if err != nil {
+		return "", nil, err
+	}
+	done := func() { os.Remove(f.Name()) }
+	_, err = f.WriteString(pub + "\n")
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		done()
+		return "", nil, err
+	}
+	return f.Name(), done, nil
 }
 
 // Keyless signs with the CI's OIDC identity, and verifies that one matching
