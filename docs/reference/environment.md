@@ -29,6 +29,7 @@ Signing in to the registry is the caller's, before `waas` runs: `waas` uses Dock
 | `WAAS_GITLAB_TOKEN` | GitLab's API: whether a push merged a merge request |
 | `WAAS_MERGED` | `true` or `false`: whether the push is a merged request's, instead of asking |
 | `SIGSTORE_ID_TOKEN` | keyless signing's identity outside GitHub Actions |
+| `COSIGN_PASSWORD` | the password of `deliver.signing.key` when it is a key file |
 | `WAAS_TRIVY_CACHE` | Trivy's cache directory, for the policy's `image_scan` and the SBOM: its vulnerability database, kept between runs |
 
 The image tag is `build-<run>-sha-<commit>`; without a run number, give `--tag`.

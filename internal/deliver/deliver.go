@@ -384,7 +384,7 @@ func promoteFrom(ctx context.Context, r Request, d Deps, doc *gitops.Doc, p gito
 			err = d.Verifier.Verify(ctx, ref)
 		}
 		if err != nil {
-			return nil, fmt.Sprintf("not promoting %s: no valid signature: %s it again, signed", srcRef, r.instead()), nil
+			return nil, fmt.Sprintf("not promoting %s: no valid signature (%v): %s it again, signed", srcRef, err, r.instead()), nil
 		}
 	}
 	to.Digest = digest

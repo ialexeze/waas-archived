@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -75,6 +76,56 @@ func TestCosignArgs(t *testing.T) {
 	})
 	if got != nil {
 		t.Errorf("none ran %v", got)
+	}
+}
+
+// A private key file verifies with its public half: cosign verify takes
+// only a public key.
+func TestVerifyPrivateKeyFile(t *testing.T) {
+	dir := t.TempDir()
+	private := filepath.Join(dir, "cosign.key")
+	if err := os.WriteFile(private, []byte("-----BEGIN ENCRYPTED SIGSTORE PRIVATE KEY-----\nx\n-----END ENCRYPTED SIGSTORE PRIVATE KEY-----\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	const pub = "-----BEGIN PUBLIC KEY-----\ny\n-----END PUBLIC KEY-----"
+	var ran [][]string
+	var verifiedWith string
+	defer command.Fake(func(c command.Command) command.Result {
+		ran = append(ran, c.Args)
+		if c.Args[1] == "public-key" {
+			return command.Result{Stdout: pub + "\n"}
+		}
+		verifiedWith = c.Args[3]
+		if strings.HasSuffix(verifiedWith, ".pub") && !strings.HasPrefix(verifiedWith, dir) {
+			// The private key's public half, while it's verified with.
+			if got, err := os.ReadFile(verifiedWith); err != nil || string(got) != pub+"\n" {
+				t.Errorf("verified with %s: %q, %v", verifiedWith, got, err)
+			}
+		}
+		return command.Result{}
+	})()
+
+	if err := (Key{Ref: private}).Verify(context.Background(), ref); err != nil {
+		t.Fatal(err)
+	}
+	if len(ran) != 2 || strings.Join(ran[0], " ") != "cosign public-key --key "+private ||
+		strings.Join(ran[1], " ") != "cosign verify --key "+verifiedWith+" --insecure-ignore-tlog=true "+ref {
+		t.Errorf("ran %v", ran)
+	}
+	if _, err := os.Stat(verifiedWith); !os.IsNotExist(err) {
+		t.Errorf("the public key is left at %s: %v", verifiedWith, err)
+	}
+
+	// A public key file, and a KMS key, verify as they are.
+	public := filepath.Join(dir, "cosign.pub")
+	if err := os.WriteFile(public, []byte(pub), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{public, "gcpkms://k"} {
+		ran = nil
+		if err := (Key{Ref: k}).Verify(context.Background(), ref); err != nil || len(ran) != 1 || ran[0][3] != k {
+			t.Errorf("%s: ran %v, %v", k, ran, err)
+		}
 	}
 }
 
