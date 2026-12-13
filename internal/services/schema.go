@@ -38,6 +38,9 @@ type ruleSchema struct {
 	Environments map[string]struct {
 		OnViolation string `yaml:"on_violation"`
 	} `yaml:"environments"`
+	Services map[string]struct {
+		OnViolation string `yaml:"on_violation"`
+	} `yaml:"services"`
 }
 
 type imageScanSchema struct {

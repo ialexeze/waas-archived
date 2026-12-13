@@ -92,27 +92,41 @@ func parseImageScan(o object) *policy.ImageScanRule {
 // trivyRelease is a Trivy release's tag.
 var trivyRelease = regexp.MustCompile(`^v\d+\.\d+\.\d+$`)
 
-// parseRule reads what every rule has: on_violation, and each
-// environment's.
+// parseRule reads what every rule has: on_violation, each environment's,
+// and each service's.
 func parseRule(o object) policy.Rule {
 	r := policy.Rule{OnViolation: onViolation(o, "on_violation")}
-	envs, ok := o.Object("environments", "an object of environments")
-	if !ok {
-		return r
+	if envs, ok := o.Object("environments", "an object of environments"); ok {
+		r.Environments = map[string]policy.Environment{}
+		for _, name := range envs.Keys() {
+			if e, ok := envs.Object(name, "an object: {on_violation: ...}"); ok {
+				r.Environments[name] = policy.Environment{OnViolation: onViolation(e, "on_violation")}
+			}
+		}
 	}
-	r.Environments = map[string]policy.Environment{}
-	for _, name := range envs.Keys() {
-		if e, ok := envs.Object(name, "an object: {on_violation: ...}"); ok {
-			r.Environments[name] = policy.Environment{OnViolation: onViolation(e, "on_violation")}
+	if svcs, ok := o.Object("services", "an object of services, by their names in this file"); ok {
+		r.Services = map[string]policy.Service{}
+		for _, name := range svcs.Keys() {
+			if s, ok := svcs.Object(name, "an object: {on_violation: ...}"); ok {
+				r.Services[name] = policy.Service{OnViolation: onViolation(s, "on_violation")}
+			}
 		}
 	}
 	return r
 }
 
-// onViolation is the on_violation at key, one of policy.Values.
+// onViolation is the on_violation at key, one of policy.Values. An unquoted
+// off reads as false in YAML 1.1, as the file is read: false is off.
 func onViolation(o object, key string) policy.OnViolation {
-	v := policy.OnViolation(o.Text(key))
-	if v != "" && !v.Valid() {
+	b, isBool := o.Raw(key).(bool)
+	if isBool && !b {
+		return policy.Off
+	}
+	v := policy.OnViolation("")
+	if !isBool {
+		v = policy.OnViolation(o.Text(key))
+	}
+	if isBool || (v != "" && !v.Valid()) {
 		names := make([]string, len(policy.Values))
 		for i, ok := range policy.Values {
 			names[i] = string(ok)

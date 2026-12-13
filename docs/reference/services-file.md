@@ -360,6 +360,8 @@ policy:
       - { image: gcr.io/distroless/* }   # any image under it, any tag
     environments:
       staging: { on_violation: warn }  # an environment's own
+    services:
+      payments: { on_violation: deny } # a service's own, in every environment
   exceptions:
     - { service: legacy-api, rule: base_images, reason: "on .NET 6 until the migration", until: 2027-03-31 }
 ```
@@ -369,6 +371,7 @@ policy:
 | `on_violation` | what a violation does: `warn` reports it, `deny` stops the run, `off` doesn't check. Default `warn` |
 | `<rule>.on_violation` | the rule's own, over the policy's |
 | `<rule>.environments.<name>.on_violation` | the rule's in one environment, over the rule's |
+| `<rule>.services.<name>.on_violation` | the rule's for one service (its name in the file) in every environment, over its environment's: hold the services that must be clean to it while the others only warn |
 | `exceptions` | services excused from a rule: `service` (its name in the file), `rule`, `reason` and `until` (YYYY-MM-DD; excused through that day), all required |
 
 **`base_images`** is the images a service's Dockerfile may build from. `allow` lists them:
