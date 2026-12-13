@@ -95,9 +95,6 @@ jobs:
       GIT_TOKEN: ${{ secrets.GIT_TOKEN }}
       ARTIFACT_REGISTRY: ${{ secrets.ARTIFACT_REGISTRY }}
       WAAS_API_KEY: ${{ secrets.WAAS_API_KEY }}
-      WAAS_API_URL: ${{ secrets.WAAS_API_URL }}
-      WAAS_METRICS_URL: ${{ secrets.WAAS_METRICS_URL }}
-      WAAS_METRICS_LINK: ${{ secrets.WAAS_METRICS_LINK }}
     strategy:
       matrix:
         service: ${{ fromJson(needs.plan.outputs.matrix) }}

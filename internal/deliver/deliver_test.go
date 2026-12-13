@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/rollwright/waas/internal/build"
+	"github.com/rollwright/waas/internal/dashboard"
 	"github.com/rollwright/waas/internal/gitops"
 	"github.com/rollwright/waas/internal/services"
 	"github.com/rollwright/waas/internal/sign"
@@ -281,9 +282,17 @@ func TestFailures(t *testing.T) {
 }
 
 func TestSummary(t *testing.T) {
+	live, _ := dashboard.Live("Argo CD", "https://argo/{environment}-{app}", "staging", "environment/staging/backend.yaml", "api")
 	s := Summary(Row{Service: "api", Environment: "staging", Image: "x:1", Commit: commit, Result: "built",
-		File: "environment/staging/backend.yaml", DashboardURL: "https://argo/{environment}-{app}"})
-	if !strings.Contains(s, "`ccccccc`") || !strings.Contains(s, "(https://argo/staging-backend)") {
-		t.Errorf("summary:\n%s", s)
+		File: "environment/staging/backend.yaml", Links: []dashboard.Link{live, dashboard.Deliveries("WaaS", "https://waas/x", "api", "staging")}})
+	for _, want := range []string{"`ccccccc`", "| GitOps | `environment/staging/backend.yaml` |",
+		"**Argo CD live deployment:** [backend in staging](https://argo/staging-backend)",
+		"**WaaS deliveries:** [api in staging](https://waas/x)"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("want %q in:\n%s", want, s)
+		}
+	}
+	if s := Summary(Row{Service: "ui", Environment: "staging"}); strings.Contains(s, "GitOps") || strings.Contains(s, "**") {
+		t.Errorf("nothing written, no links:\n%s", s)
 	}
 }

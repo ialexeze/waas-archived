@@ -8,8 +8,8 @@
 #   GITOPS_HOST     its host, for owner/name (default github.com)
 #   GIT_USER        the user GIT_TOKEN goes with (default x-access-token;
 #                   oauth2 for GitLab)
-#   GIT_TOKEN, ARTIFACT_REGISTRY, and optionally SLACK_WEBHOOK_URL,
-#   WAAS_API_URL or WAAS_METRICS_URL, and WAAS_API_KEY: from wherever you
+#   GIT_TOKEN, ARTIFACT_REGISTRY, and optionally SLACK_WEBHOOK_URL and
+#   WAAS_API_KEY (for waas.yaml's dashboards.deliveries): from wherever you
 #   keep them (vault read, a cloud's CLI), exported before this runs
 #
 # The run comes from the CI when waas knows it (GitHub Actions, GitLab), else

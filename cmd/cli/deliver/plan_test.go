@@ -24,7 +24,7 @@ const plan = `{
      "tests": [{"name": "unit", "phase": "pre_build", "run": "make test"}]}
   ],
   "signing": {"keyless": {"enabled": true, "identity": "^https://github.com/acme/", "issuer": "https://issuer"}},
-  "config": {"deliver": {"dashboard_url": "https://cd.example/{app}"}, "gitops": {"attempts": 5}}
+  "config": {"dashboards": {"gitops": {"url": "https://cd.example/{app}"}}, "gitops": {"attempts": 5}}
 }`
 
 func TestFromPlan(t *testing.T) {
@@ -51,7 +51,7 @@ func TestFromPlan(t *testing.T) {
 		// An online plan's decision, and the tag it decided with.
 		"planned": `{"action":"build","current":"build-8-sha-1111111","next":"build-9-sha-0bf6e22"}`, "tag": "build-9-sha-0bf6e22",
 		// The GitOps repository's waas.yaml, as the plan read it.
-		"dashboard-url": "https://cd.example/{app}", "attempts": "5",
+		"gitops-dashboard": "https://cd.example/{app}", "attempts": "5",
 	} {
 		if got := fs.Lookup(flag).Value.String(); got != want {
 			t.Errorf("--%s = %q, want %q", flag, got, want)

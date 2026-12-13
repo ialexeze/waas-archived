@@ -134,7 +134,7 @@ func TestPlan_ServicesFromGitOps(t *testing.T) {
 		command.Args("git", "init", "-q", "--bare", "-b", "main", origin),
 		command.Args("git", "clone", "-q", origin, clone),
 		{Shell: "mkdir -p services && printf '%s' '" + catalog + "' > services/services.json", Dir: clone},
-		{Shell: "printf 'services: { dir: services, catalog: services }\\ndeliver: { dashboard_url: \"https://cd.example/{app}\" }\\n' > waas.yaml", Dir: clone},
+		{Shell: "printf 'services: { dir: services, catalog: services }\\ndashboards: { gitops: { url: \"https://cd.example/{app}\" } }\\n' > waas.yaml", Dir: clone},
 		command.Args("git", "-C", clone, "add", "."),
 		command.Args("git", "-C", clone, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "seed"),
 		command.Args("git", "-C", clone, "push", "-q", "origin", "HEAD:main"),
@@ -164,7 +164,7 @@ func TestPlan_ServicesFromGitOps(t *testing.T) {
 	var viaConfig bytes.Buffer
 	err = run([]string{"plan", "--ci", "plain", "--offline", "--branch", "main", "--repository", "shop",
 		"--services-from", "gitops", "--services-dir", "", "--gitops-repo", origin}, &viaConfig)
-	if err != nil || !strings.Contains(viaConfig.String(), `"web"`) || !strings.Contains(viaConfig.String(), `"dashboard_url": "https://cd.example/{app}"`) {
+	if err != nil || !strings.Contains(viaConfig.String(), `"web"`) || !strings.Contains(viaConfig.String(), `"url": "https://cd.example/{app}"`) {
 		t.Errorf("with the GitOps repository's waas.yaml: %v\n%s", err, viaConfig.String())
 	}
 

@@ -8,6 +8,8 @@ import (
 
 	"github.com/rollwright/waas/internal/build"
 	"github.com/rollwright/waas/internal/ci"
+	"github.com/rollwright/waas/internal/dashboard"
+	dl "github.com/rollwright/waas/internal/deliver"
 	"github.com/rollwright/waas/internal/env"
 )
 
@@ -49,7 +51,7 @@ func (p *projectFlags) Project() (build.Project, error) {
 
 // failure reports err, a failed what, to c's summary, with the error lines
 // of a failed command's output, and returns it.
-func failure(c ci.Context, what string, err error) error {
+func failure(c ci.Context, what string, err error, links []dashboard.Link) error {
 	summary := fmt.Sprintf("## ❌ %s failed\n\n", what)
 	var failed *build.Failed
 	if errors.As(err, &failed) {
@@ -57,6 +59,7 @@ func failure(c ci.Context, what string, err error) error {
 	} else {
 		summary += "```\n" + err.Error() + "\n```\n"
 	}
+	summary += dl.Links(links)
 	if serr := c.Summary(summary); serr != nil {
 		return errors.Join(err, serr)
 	}

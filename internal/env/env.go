@@ -66,24 +66,13 @@ const (
 	Merged = "WAAS_MERGED"
 	// PackageToken is the credential for private NuGet sources.
 	PackageToken = "WAAS_PACKAGE_TOKEN"
-	// APIURL is the WaaS UI deliveries are recorded to (its
-	// /api/record). Set it or MetricsURL, not both; neither: none are.
-	APIURL = "WAAS_API_URL"
-	// MetricsURL is an endpoint of your own deliveries are recorded to,
-	// POSTed to as it is.
-	MetricsURL = "WAAS_METRICS_URL"
-	// MetricsLink is where a recorded delivery can be seen, a template
-	// ({service}, {environment}, …): for an endpoint of your own that
-	// answers with no link. The WaaS UI needs none.
-	MetricsLink = "WAAS_METRICS_LINK"
-	// APIKey is the endpoint's key; unset, the CI's OIDC token is sent.
+	// APIKey is the key of the endpoint deliveries are recorded to
+	// (waas.yaml's dashboards.deliveries); unset, the CI's OIDC token is
+	// sent.
 	APIKey = "WAAS_API_KEY"
-	// APIAudience is the audience of the OIDC token sent to the endpoint;
-	// default: waas-ui.
-	APIAudience = "WAAS_API_AUDIENCE"
 	// APIIDToken is the OIDC token sent to the endpoint, where the CI
-	// can't be asked for one: in GitLab an id_tokens entry whose aud is
-	// the endpoint's audience.
+	// can't be asked for one: in GitLab an id_tokens entry with aud
+	// waas-ui.
 	APIIDToken = "WAAS_API_ID_TOKEN"
 	// SlackWebhook is the Slack incoming webhook notices go to.
 	SlackWebhook = "SLACK_WEBHOOK_URL"

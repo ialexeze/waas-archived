@@ -14,8 +14,8 @@
 # repository's: where the GitOps repository and the services file are, the
 # registry, how deliveries and notices run. The variables below are only how
 # the jobs run. Secrets (GIT_TOKEN, ARTIFACT_REGISTRY, SLACK_WEBHOOK_URL,
-# WAAS_API_URL or WAAS_METRICS_URL, and WAAS_API_KEY unless the endpoint
-# trusts the jobs' OIDC tokens) are the project's CI/CD variables, or
+# and WAAS_API_KEY when deliveries are recorded to an endpoint that doesn't
+# trust the jobs' OIDC tokens) are the project's CI/CD variables, or
 # GitLab's own secrets integration: WaaS reads its environment.
 
 variables:
@@ -41,10 +41,6 @@ variables:
   # variable); without it, the commit's message is read ("See merge request").
   # The audience of WAAS_ID_TOKEN, the job's OIDC token.
   WAAS_ID_TOKEN_AUDIENCE: $CI_SERVER_URL
-  # The audience of WAAS_API_ID_TOKEN, the token a delivery records with when
-  # there is no WAAS_API_KEY: the audience the endpoint expects (the WaaS UI's
-  # is waas-ui).
-  WAAS_API_AUDIENCE: waas-ui
 
 stages: [plan, deliver]
 

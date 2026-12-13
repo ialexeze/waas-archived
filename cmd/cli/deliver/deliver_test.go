@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -98,7 +99,7 @@ func TestDeliver_Unchanged(t *testing.T) {
 		t.Errorf("no repository: %v\n%s", err, out)
 	}
 	if rs, rerr := notify.Read(filepath.Dir(result)); rerr != nil || len(rs) != 1 ||
-		rs[0] != (notify.Result{Service: "api-staging", Environment: "staging", Status: "failure", Tag: "build-12-sha-0bf6e22"}) {
+		!reflect.DeepEqual(rs[0], notify.Result{Service: "api-staging", Environment: "staging", Status: "failure", Tag: "build-12-sha-0bf6e22"}) {
 		t.Errorf("result: %+v %v", rs, rerr)
 	}
 	for _, args := range [][]string{{"--gitops", "not json", "--gitops-dir", "."}, {"--gitops-dir", ".", "--registry", ""}} {
@@ -108,8 +109,9 @@ func TestDeliver_Unchanged(t *testing.T) {
 	}
 }
 
-// A delivery records itself where $WAAS_METRICS_URL says: a failure is
-// recorded, an unchanged run isn't.
+// A delivery records itself where --deliveries-url says (waas.yaml's
+// dashboards.deliveries.custom): a failure is recorded, an unchanged run
+// isn't.
 func TestDeliver_Records(t *testing.T) {
 	var posts []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -118,14 +120,13 @@ func TestDeliver_Records(t *testing.T) {
 		_, _ = w.Write([]byte(`{}`))
 	}))
 	defer srv.Close()
-	t.Setenv("WAAS_METRICS_URL", srv.URL)
 	t.Setenv("WAAS_API_KEY", "k")
 
 	origin := gitopsOrigin(t, "build-12-sha-0bf6e22")
-	if _, log, err := deliver(t, "--gitops-repo", origin); err != nil || len(posts) != 0 {
+	if _, log, err := deliver(t, "--gitops-repo", origin, "--deliveries-url", srv.URL); err != nil || len(posts) != 0 {
 		t.Errorf("unchanged: %v, posts %q\n%s", err, posts, log)
 	}
-	if _, _, err := deliver(t, "--gitops-repo", filepath.Join(t.TempDir(), "nope.git")); err == nil {
+	if _, _, err := deliver(t, "--gitops-repo", filepath.Join(t.TempDir(), "nope.git"), "--deliveries-url", srv.URL); err == nil {
 		t.Fatal("no repository: no error")
 	}
 	if len(posts) != 1 || !strings.HasPrefix(posts[0], "Bearer k ") || !strings.Contains(posts[0], `"status":"failure"`) ||

@@ -3,7 +3,7 @@
 The WaaS UI shows every delivery WaaS records: what each environment runs now, deliveries per day, each service's history, and the recent deliveries with their commit, image and run. Each `waas deliver` records itself there; people read it in a browser.
 
 > [!TIP]
-> **You don't need the UI to have the data.** Already keep deliveries somewhere (a metrics store, a data warehouse, an internal portal)? Point `WAAS_METRICS_URL` at an endpoint of yours and every record is POSTed there instead; [Recording deliveries](reference/environment.md#recording-deliveries) has the format.
+> **You don't need the UI to have the data.** Already keep deliveries somewhere (a metrics store, a data warehouse, an internal portal)? Set `waas.yaml`'s `dashboards.deliveries.custom` to an endpoint of yours and every record is POSTed there instead ([Dashboards](reference/waas-file.md#dashboards)); [Recording deliveries](reference/environment.md#recording-deliveries) has the format.
 
 Run the WaaS UI when you want a page to look at with nothing to build.
 
@@ -159,14 +159,14 @@ issuers:
       namespace_path: [acme, acme/platform]
 ```
 
-- `audience` is the `aud` the token must carry; `waas deliver` asks for `waas-ui` unless `WAAS_API_AUDIENCE` says otherwise.
+- `audience` is the `aud` the token must carry: `waas-ui`, the one `waas deliver` asks for, whatever the CI.
 - `claims` is required: each claim listed must have one of its values. Without it, any repository on the issuer could record.
 - `identity` names the claim that says who wrote a record; by default `repository` (GitHub), then `project_path` (GitLab), then `sub`.
 
 On the pipeline's side:
 
 - **GitHub Actions:** nothing to do; WaaS's workflow already has `id-token: write`. Leave `WAAS_API_KEY` unset and the token is sent.
-- **GitLab:** the delivery jobs declare `WAAS_API_ID_TOKEN` with `aud: $WAAS_API_AUDIENCE` (`waas-ui`); leave `WAAS_API_KEY` unset.
+- **GitLab:** the delivery jobs declare `WAAS_API_ID_TOKEN` with `aud: waas-ui`; leave `WAAS_API_KEY` unset.
 - **Anywhere else:** set `WAAS_API_ID_TOKEN` to a token your CI issues, or use a key.
 
 A key, when set, is sent instead of a token.

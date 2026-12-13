@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/rollwright/waas/internal/ci"
+	"github.com/rollwright/waas/internal/dashboard"
 )
 
 var delivery = Delivery{Service: "api-staging", Environment: "staging", Status: "success", Duration: 95, ImageTag: "build-12-sha-0bf6e22"}
@@ -35,7 +36,7 @@ func TestSettings_Record(t *testing.T) {
 		_ = json.Unmarshal(raw, &got)
 	}))
 	defer srv.Close()
-	_, recorded, err := Settings{URL: srv.URL, Key: "k"}.Record(context.Background(), gh(nil), delivery)
+	_, recorded, err := Settings{WaaSURL: srv.URL, Key: "k"}.Record(context.Background(), gh(nil), delivery)
 	if err != nil || !recorded {
 		t.Fatal(recorded, err)
 	}
@@ -50,8 +51,8 @@ func TestSettings_Record(t *testing.T) {
 	}
 }
 
-// Without a key, the CI's OIDC token is sent, for waas-ui unless another
-// audience is given; IDToken, when set, is sent as is.
+// Without a key, the CI's OIDC token is sent, for waas-ui; IDToken, when
+// set, is sent as is.
 func TestSettings_Record_OIDC(t *testing.T) {
 	var authz string
 	api := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
@@ -67,7 +68,7 @@ func TestSettings_Record_OIDC(t *testing.T) {
 	c := gh(map[string]string{"ACTIONS_ID_TOKEN_REQUEST_URL": tokens.URL + "/?x=1", "ACTIONS_ID_TOKEN_REQUEST_TOKEN": "req"})
 	record := func(s Settings) {
 		t.Helper()
-		s.URL = api.URL
+		s.WaaSURL = api.URL
 		if _, _, err := s.Record(context.Background(), c, delivery); err != nil {
 			t.Fatal(err)
 		}
@@ -75,10 +76,6 @@ func TestSettings_Record_OIDC(t *testing.T) {
 	record(Settings{})
 	if authz != "Bearer from-github" || audience != "waas-ui" {
 		t.Fatalf("Authorization %q, audience %q", authz, audience)
-	}
-	record(Settings{Audience: "mine"})
-	if audience != "mine" {
-		t.Fatalf("audience %q", audience)
 	}
 	record(Settings{IDToken: "from-gitlab"})
 	if authz != "Bearer from-gitlab" {
@@ -90,7 +87,7 @@ func TestSettings_Record_OIDC(t *testing.T) {
 	}
 }
 
-// MetricsURL is an endpoint of your own, POSTed to as it is; with the WaaS
+// CustomURL is an endpoint of your own, POSTed to as it is; with the WaaS
 // UI's URL too, nothing is sent.
 func TestSettings_Record_OwnEndpoint(t *testing.T) {
 	var path string
@@ -99,28 +96,30 @@ func TestSettings_Record_OwnEndpoint(t *testing.T) {
 	}))
 	defer srv.Close()
 	ctx := context.Background()
-	if _, _, err := (Settings{MetricsURL: srv.URL + "/hooks/deliveries", Key: "k"}).Record(ctx, gh(nil), delivery); err != nil || path != "/hooks/deliveries" {
+	if _, _, err := (Settings{CustomURL: srv.URL + "/hooks/deliveries", Key: "k"}).Record(ctx, gh(nil), delivery); err != nil || path != "/hooks/deliveries" {
 		t.Fatalf("path %q: %v", path, err)
 	}
 	path = ""
-	_, _, err := Settings{URL: srv.URL, MetricsURL: srv.URL, Key: "k"}.Record(ctx, gh(nil), delivery)
+	_, _, err := Settings{WaaSURL: srv.URL, CustomURL: srv.URL, Key: "k"}.Record(ctx, gh(nil), delivery)
 	if err == nil || !strings.Contains(err.Error(), "both set") || path != "" {
 		t.Fatalf("both set: path %q, %v", path, err)
 	}
 }
 
-// The link is the WaaS UI's page for the delivery, or Link filled in.
+// The link is the WaaS UI's page for the delivery, labelled WaaS; or, for
+// a system of your own, ServiceLink filled in, labelled with its name.
 func TestSettings_Record_Link(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusCreated)
 	}))
 	defer srv.Close()
 	ctx := context.Background()
-	if link, _, err := (Settings{URL: srv.URL, Key: "k"}).Record(ctx, gh(nil), delivery); err != nil || link != srv.URL+"/?environment=staging&service=api-staging" {
-		t.Errorf("the WaaS UI's link: %q, %v", link, err)
+	want := dashboard.Link{Label: "WaaS deliveries", Text: "api-staging in staging", URL: srv.URL + "/?environment=staging&service=api-staging"}
+	if link, _, err := (Settings{WaaSURL: srv.URL, Key: "k"}).Record(ctx, gh(nil), delivery); err != nil || link != want {
+		t.Errorf("the WaaS UI's link: %+v, %v", link, err)
 	}
-	s := Settings{URL: srv.URL, Key: "k", Link: "https://g.example/{service}/{commit}"}
-	if link, _, err := s.Record(ctx, gh(nil), delivery); err != nil || link != "https://g.example/api-staging/0bf6e22" {
-		t.Errorf("the template: %q, %v", link, err)
+	s := Settings{CustomURL: srv.URL, Name: "Grafana", Key: "k", ServiceLink: "https://g.example/{service}/{commit}"}
+	if link, _, err := s.Record(ctx, gh(nil), delivery); err != nil || link.URL != "https://g.example/api-staging/0bf6e22" || link.Label != "Grafana deliveries" {
+		t.Errorf("the template: %+v, %v", link, err)
 	}
 }
