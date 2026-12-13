@@ -102,7 +102,30 @@ func (f *File) WithDefaults(e Entry) Entry {
 	if tests := mergeTests(TestsOf(d), TestsOf(e)); len(tests) > 0 {
 		out["tests"] = testsValue(tests)
 	}
+	addPaths(out, d, e)
 	return out
+}
+
+// addPaths sets out's build.paths to the repository's (d) then the
+// service's (e) own: a service's paths add to its repository's. out's
+// build is merge's own map when both have one, so it's set there.
+func addPaths(out, d, e Entry) {
+	base, own := pathsOf(d), pathsOf(e)
+	if len(base) == 0 || len(own) == 0 {
+		return
+	}
+	b, ok := out["build"].(map[string]any)
+	if !ok {
+		return
+	}
+	b["paths"] = append(append([]any{}, base...), own...)
+}
+
+// pathsOf is the build.paths list of e as written; nil when it has none.
+func pathsOf(e Entry) []any {
+	b, _ := e["build"].(map[string]any)
+	list, _ := b["paths"].([]any)
+	return list
 }
 
 // EnvironmentsOf are the environments e delivers to: its own, else the file's

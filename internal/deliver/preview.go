@@ -54,6 +54,10 @@ func Preview(ctx context.Context, r Request, d Deps) (Change, error) {
 			return c, nil
 		}
 	}
+	if built, reason := builtAlready(ctx, r, d, doc, p); built != nil {
+		c.Action, c.Next, c.Reason = services.Unchanged, built.Shown(shown), reason
+		return c, nil
+	}
 	img := gitops.Image{Tag: r.Tag, Repository: r.Repository}
 	c.Action, c.Next = services.Build, img.Shown(shown)
 	if r.Import != nil {
@@ -144,11 +148,13 @@ func PlanOnline(ctx context.Context, p *services.Plan, o Online) error {
 }
 
 // requestFor is what delivering e would ask, as far as deciding it needs:
-// its values key, where it's written, its image, and where it promotes from.
+// its values key, where it's written, its image, its paths, and where it
+// promotes from.
 func requestFor(p *services.Plan, e services.Entry, o Online) (Request, error) {
 	name := e.DeliveryName()
 	registry := strings.TrimSuffix(o.Registry, "/")
-	r := Request{Service: name, Environment: p.Name, NoWrite: !e.Writes(), Repository: registry + "/" + name, Tag: o.Tag, Commit: o.Commit}
+	r := Request{Service: name, Environment: p.Name, NoWrite: !e.Writes(), Repository: registry + "/" + name, Tag: o.Tag, Commit: o.Commit,
+		Paths: e.ComparedPaths()}
 	if !r.NoWrite {
 		to, err := e.GitOps()
 		if err != nil {

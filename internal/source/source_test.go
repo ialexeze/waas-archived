@@ -20,24 +20,49 @@ func TestGitHub(t *testing.T) {
 			http.Error(w, "nope", http.StatusNotFound)
 			return
 		}
-		_, _ = w.Write([]byte(`{"files": [{"filename": "a"}, {"filename": "b"}]}`))
+		if strings.Contains(r.URL.Path, "1111111") { // as many files as GitHub lists
+			files := make([]string, 300)
+			for i := range files {
+				files[i] = `{"filename": "web/f"}`
+			}
+			_, _ = w.Write([]byte(`{"files": [` + strings.Join(files, ",") + `]}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"files": [{"filename": "api/main.go"}, {"filename": "apiary/x"}, {"filename": "README.md"}]}`))
 	}))
 	defer srv.Close()
 	g := GitHub{Repository: "acme/shop", Token: "t", API: srv.URL}
-	n, err := g.Changed(context.Background(), "abc1234", "def5678")
-	if err != nil || n != 2 {
+	n, err := g.Changed(context.Background(), "abc1234", "def5678", nil)
+	if err != nil || n != 3 {
 		t.Fatalf("%d, %v", n, err)
 	}
 	if path != "/repos/acme/shop/compare/abc1234...def5678" || auth != "Bearer t" {
 		t.Errorf("asked %s with %q", path, auth)
 	}
-	if _, err := g.Changed(context.Background(), "0000000", "def5678"); err == nil || !strings.Contains(err.Error(), "404") {
+	// A directory holds what's under it, not a sibling that starts alike.
+	if n, err := g.Changed(context.Background(), "abc1234", "def5678", []string{"api"}); err != nil || n != 1 {
+		t.Errorf("api: %d, %v", n, err)
+	}
+	if n, err := g.Changed(context.Background(), "abc1234", "def5678", []string{"README.md", "web"}); err != nil || n != 1 {
+		t.Errorf("README.md, web: %d, %v", n, err)
+	}
+	if n, err := g.Changed(context.Background(), "abc1234", "def5678", []string{".", "!**/*.md", "!apiary"}); err != nil || n != 1 {
+		t.Errorf("all but docs and apiary: %d, %v", n, err)
+	}
+	// GitHub lists 300 files at most: none of the paths among them can't say.
+	if _, err := g.Changed(context.Background(), "1111111", "def5678", []string{"api"}); err == nil || !strings.Contains(err.Error(), "only 300") {
+		t.Errorf("past GitHub's list: %v", err)
+	}
+	if n, err := g.Changed(context.Background(), "1111111", "def5678", []string{"web"}); err != nil || n != 300 {
+		t.Errorf("web in GitHub's list: %d, %v", n, err)
+	}
+	if _, err := g.Changed(context.Background(), "0000000", "def5678", nil); err == nil || !strings.Contains(err.Error(), "404") {
 		t.Errorf("not found: %v", err)
 	}
-	if _, err := g.Changed(context.Background(), "main", "def5678"); err == nil {
+	if _, err := g.Changed(context.Background(), "main", "def5678", nil); err == nil {
 		t.Error("a branch name is not a commit")
 	}
-	if _, err := (GitHub{Repository: "shop", API: srv.URL}).Changed(context.Background(), "abc1234", "def5678"); err == nil {
+	if _, err := (GitHub{Repository: "shop", API: srv.URL}).Changed(context.Background(), "abc1234", "def5678", nil); err == nil {
 		t.Error("repository without owner")
 	}
 }
@@ -79,17 +104,27 @@ func TestGit(t *testing.T) {
 	git(t, origin, "config", "uploadpack.allowAnySHA1InWant", "true")
 
 	g := Git{Dir: clone}
-	if n, err := g.Changed(context.Background(), b, b); err != nil || n != 0 {
+	if n, err := g.Changed(context.Background(), b, b, nil); err != nil || n != 0 {
 		t.Errorf("same: %d, %v", n, err)
 	}
 	// a is not in the shallow clone, nor c: both are fetched.
-	if n, err := g.Changed(context.Background(), a, b); err != nil || n != 1 {
+	if n, err := g.Changed(context.Background(), a, b, nil); err != nil || n != 1 {
 		t.Errorf("a..b: %d, %v", n, err)
 	}
-	if n, err := g.Changed(context.Background(), a, c); err != nil || n != 2 {
+	if n, err := g.Changed(context.Background(), a, c, nil); err != nil || n != 2 {
 		t.Errorf("a..c: %d, %v", n, err)
 	}
-	if _, err := g.Changed(context.Background(), strings.Repeat("f", 40), b); err == nil {
+	// Of paths: only README changed between a and b, only a between b and c.
+	if n, err := g.Changed(context.Background(), a, b, []string{"a"}); err != nil || n != 0 {
+		t.Errorf("a..b of a: %d, %v", n, err)
+	}
+	if n, err := g.Changed(context.Background(), b, c, []string{"a", "README"}); err != nil || n != 1 {
+		t.Errorf("b..c of a, README: %d, %v", n, err)
+	}
+	if n, err := g.Changed(context.Background(), a, c, []string{".", "!README"}); err != nil || n != 1 {
+		t.Errorf("a..c but README: %d, %v", n, err)
+	}
+	if _, err := g.Changed(context.Background(), strings.Repeat("f", 40), b, nil); err == nil {
 		t.Error("an unknown commit: no error")
 	}
 }

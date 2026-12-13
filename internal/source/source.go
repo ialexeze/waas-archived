@@ -1,6 +1,8 @@
 // Package source compares two commits of a repository: how many files
-// differ between them. Promotion asks it whether the image another
-// environment runs was built from the code being delivered.
+// differ between them, of all of them or of a service's paths. Promotion
+// asks it whether the image another environment runs was built from the
+// code being delivered; a service with build.paths, whether the image it
+// runs was built from its files as they are.
 package source
 
 import (
@@ -18,9 +20,14 @@ import (
 
 // Compare counts the files that differ between two commits.
 type Compare interface {
-	// Changed is how many files differ between from and to.
-	Changed(ctx context.Context, from, to string) (int, error)
+	// Changed is how many files differ between from and to: of paths
+	// (Match), or, none, of the whole repository.
+	Changed(ctx context.Context, from, to string, paths []string) (int, error)
 }
+
+// githubFiles is the most files GitHub's compare lists: past it, a path
+// that isn't listed may still differ.
+const githubFiles = 300
 
 var shaRE = regexp.MustCompile(`^[0-9a-f]{7,40}$`)
 
@@ -48,7 +55,7 @@ type GitHub struct {
 
 var _ Compare = GitHub{}
 
-func (g GitHub) Changed(ctx context.Context, from, to string) (int, error) {
+func (g GitHub) Changed(ctx context.Context, from, to string, paths []string) (int, error) {
 	if err := checkSHAs(from, to); err != nil {
 		return 0, err
 	}
@@ -81,12 +88,23 @@ func (g GitHub) Changed(ctx context.Context, from, to string) (int, error) {
 		return 0, fmt.Errorf("comparing %s with %s: GitHub answered %s", from, to, resp.Status)
 	}
 	var body struct {
-		Files []json.RawMessage `json:"files"`
+		Files []struct {
+			Filename string `json:"filename"`
+		} `json:"files"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
 		return 0, fmt.Errorf("comparing %s with %s: %w", from, to, err)
 	}
-	return len(body.Files), nil
+	n := 0
+	for _, f := range body.Files {
+		if Match(f.Filename, paths) {
+			n++
+		}
+	}
+	if n == 0 && len(paths) > 0 && len(body.Files) >= githubFiles {
+		return 0, fmt.Errorf("comparing %s with %s: GitHub lists only %d of the files that differ, none of %s", from, to, githubFiles, strings.Join(paths, ", "))
+	}
+	return n, nil
 }
 
 // Git compares in a checkout, fetching a commit it lacks from origin.
@@ -101,7 +119,7 @@ func (g Git) git(ctx context.Context, args ...string) (command.Result, error) {
 	return command.Run(ctx, command.Command{Args: append([]string{"git"}, args...), Dir: g.Dir})
 }
 
-func (g Git) Changed(ctx context.Context, from, to string) (int, error) {
+func (g Git) Changed(ctx context.Context, from, to string, paths []string) (int, error) {
 	if err := checkSHAs(from, to); err != nil {
 		return 0, err
 	}
@@ -128,9 +146,11 @@ func (g Git) Changed(ctx context.Context, from, to string) (int, error) {
 	if err := r.Err(); err != nil {
 		return 0, err
 	}
-	out := strings.TrimSpace(r.Stdout)
-	if out == "" {
-		return 0, nil
+	n := 0
+	for _, f := range strings.Split(strings.TrimSpace(r.Stdout), "\n") {
+		if f != "" && Match(f, paths) {
+			n++
+		}
 	}
-	return len(strings.Split(out, "\n")), nil
+	return n, nil
 }

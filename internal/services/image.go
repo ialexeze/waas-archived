@@ -42,8 +42,9 @@ func (e Entry) Verify() *Verify {
 }
 
 // checkImports checks each service as it delivers, over its repository's
-// defaults: an imported one has no project, build target or context, and
-// no pre_build test, since nothing is built; verify is an import's, a key
+// defaults: an imported one has no project, build target, context or
+// secrets, no paths of its own (its repository's don't apply), and no
+// pre_build test, since nothing is built; verify is an import's, a key
 // or keyless with the identity and issuer it must come from.
 func checkImports(f *File, root object) {
 	for i, raw := range f.Services {
@@ -62,7 +63,7 @@ func checkImports(f *File, root object) {
 		if o.Has("project") {
 			o.add("%s: image: true delivers an image as it is: there's no project to build", at)
 		}
-		if b := e.Build(); b.Target != "" || b.Context != "" || len(b.Secrets) > 0 {
+		if b := e.Build(); b.Target != "" || b.Context != "" || len(b.Secrets) > 0 || len(pathsOf(raw)) > 0 {
 			o.add("%s: image: true delivers its Dockerfile's one FROM: build takes only dockerfile and args", at)
 		}
 		for _, t := range TestsOf(e) {

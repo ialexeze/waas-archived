@@ -99,6 +99,7 @@ One entry per service:
 | `build.context` | the root | the build context |
 | `build.args` | | build arguments, `KEY: value`; a service's merge over its repository's by key. The same in every environment: an image is promoted as it is, so what differs per environment belongs in the values |
 | `build.secrets` | | build secrets, each `{ id, env }` (an environment variable) or `{ id, src }` (a file, from the repository's root), for the Dockerfile's `RUN --mount=type=secret,id=…`; never in the image's history. A service's replace its repository's |
+| `build.paths` | none: every run builds | the files its image is built from, from the repository's root, globs allowed and `!` excluding: it's built again only when one of them changed ([Building what changed](#building-what-changed)). A service's add to its repository's |
 | `image` | `false` | `true`: deliver the image its Dockerfile names, instead of building ([Importing an image](#importing-an-image)) |
 | `verify` | none | with `image`: how the image's own signature is checked before it's imported |
 | `write` | `true` | `false`: push and sign the image only, and write it nowhere ([Writing nothing](#writing-nothing)) |
@@ -259,6 +260,7 @@ When something else writes the tag, such as a Terraform stack that pins the vers
 - **Unchanged means the registry holds it:** a delivery whose image is at `<registry>/<name>-<domain>:<tag>` already does nothing. An import's tag is its Dockerfile's, so it's delivered once per version; a build's is the run's, so every run builds.
 - **It's never promoted:** no tag of it is written to promote from, so each environment builds or imports its own. It sets no `promote` of its own, and no other service's `promote.service` names it.
 - **No `values`:** there's nowhere to write.
+- **No `build.paths`:** there's no image written to compare them with.
 - **The result says what was pushed:** `image` is the whole reference with its digest, and `file` is empty ([outputs](outputs.md#waas-deliver)).
 
 ## Importing an image
@@ -280,13 +282,53 @@ FROM quay.io/keycloak/keycloak:${VERSION}
 - **Delivering it:** its `post_build` tests run on the image, and the policy's `image_scan` scans it, both before anything is copied, so a failure copies nothing. Then it's copied to `<registry>/<name>-<domain>:<tag>`, signed with its SBOM attested, and written. The outcome is `imported`.
 - **Promotion compares tags:** when the environment before already runs the same tag, its copy is promoted; else the image is imported again.
 - **`verify`** checks the image's own signature first, with the verifiers signing uses: `verify: { key: <cosign key reference> }`, or `verify: { keyless: { identity: <regular expression>, issuer: <OIDC issuer> } }`. Without it, WaaS takes the image as checked already, by whoever chose it.
-- **Not with an import:** `project`, `build.target` and `build.context`, and `pre_build` tests: nothing is built.
+- **Not with an import:** `project`, `build.target`, `build.context`, `build.secrets` and `build.paths`, and `pre_build` tests: nothing is built.
 
 [`examples/images`](../../examples/images/) is a repository of imported images.
 
+## Building what changed
+
+A build's tag is the run's, so without `build.paths` every run builds every service the plan delivers: in a repository of several services, a change to one rebuilds, and rolls out, them all. `build.paths` names the files a service's image is built from, each a file or a directory, from the repository's root:
+
+```yaml
+repositories:
+  shop:
+    build: { paths: [Dockerfile, package.json, package-lock.json, nx.json, libs] }   # what every app is built from
+services:
+  - { repository: shop, name: booking, build: { paths: [apps/booking] } }
+  - { repository: shop, name: admin, build: { paths: [apps/admin] } }
+```
+
+A service's paths add to its repository's: booking is built again when `apps/booking` changes, or any of the files every app shares; a change under `apps/admin` alone leaves it as it is.
+
+A path is a file, a directory (everything under it) or a glob: `*`, `?` and `[…]` within a segment, `**` for any number of segments. `!` in front excludes: a file counts when it matches a path included and none excluded, wherever the exclusion is written. Changes that never reach the image, such as tests and docs, then roll nothing out:
+
+```yaml
+repositories:
+  shop:
+    build: { paths: [Dockerfile, package.json, package-lock.json, nx.json, libs, "!**/*.md"] }
+services:
+  - repository: shop
+    name: booking
+    build: { paths: [apps/booking, "!apps/booking/**/*.spec.ts", "!apps/booking/e2e"] }
+```
+
+Paths that only exclude, once laid over the repository's, include every other file: a repository whose every change but its docs builds says only that.
+
+```yaml
+repositories:
+  shop: { build: { paths: ["!**/*.md"] } }
+```
+
+- **Unchanged while its paths are:** the delivery reads the image the values hold. When it's a WaaS build in this registry (`build-<run>-sha-<commit>`) and none of the paths differ between that commit and the one delivered, it's kept: the outcome is `unchanged`, and nothing is built or written. Else it builds, as it would without `build.paths`; a comparison that fails builds too.
+- **Promotion compares them too:** the environment after promotes the image while none of its paths differ, rather than while no file of the whole repository does ([Promotion](#promotion)).
+- **Only the paths count:** a change to the service's entry in this file, such as its `build.args`, rebuilds it only with a change to one of its paths. To rebuild an image whose files haven't changed, for the security fixes of its base image, change one of them: a date in a comment, or an `ARG` that changes the build.
+- Commits are compared as `deliver.compare` says ([waas.yaml](waas-file.md)). GitHub's comparison lists at most 300 files: when that many differ and none of them is one of the paths, WaaS can't tell, and builds.
+- **Not with an import,** which is delivered once per version of its tag, nor with `write: false`, which writes no image to compare with.
+
 ## Promotion
 
-When an environment delivers code the environment before it already built, `deliver` copies that image to the new name and writes its tag, instead of building again: when comparing the commit the earlier image was built from with the commit being delivered lists no changed files. The image is read where that environment writes it. With signing on, only an image with a valid signature is promoted, and the copy is signed; an image without one is built again. A copy within one registry mounts the layers rather than pulling them. Images must take their settings at runtime for this to be safe.
+When an environment delivers code the environment before it already built, `deliver` copies that image to the new name and writes its tag, instead of building again: when comparing the commit the earlier image was built from with the commit being delivered lists no changed files, of the service's `build.paths` when it has them ([Building what changed](#building-what-changed)), else of the whole repository. The image is read where that environment writes it. With signing on, only an image with a valid signature is promoted, and the copy is signed; an image without one is built again. A copy within one registry mounts the layers rather than pulling them. Images must take their settings at runtime for this to be safe.
 
 `promote` says where from:
 

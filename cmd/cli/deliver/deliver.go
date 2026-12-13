@@ -189,7 +189,7 @@ func run(cmd *cobra.Command, c ci.Context, f *flags, l config.Layers) (dl.Result
 			d.SBOM = trivy
 		}
 	}
-	if r.Promote != nil {
+	if r.Compares() {
 		if d.Compare, err = source.For(c, s.Deliver.Compare, "", env.Get(env.GitHubToken, ""), ""); err != nil {
 			return dl.Result{}, s, err
 		}

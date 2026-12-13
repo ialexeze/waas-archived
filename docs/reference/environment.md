@@ -25,7 +25,7 @@ Signing in to the registry is the caller's, before `waas` runs: `waas` uses Dock
 
 | Name | What it is |
 |---|---|
-| `WAAS_GITHUB_TOKEN` | GitHub's API: whether a push merged a pull request, and comparing commits for promotion |
+| `WAAS_GITHUB_TOKEN` | GitHub's API: whether a push merged a pull request, and comparing commits for promotion and `build.paths` |
 | `WAAS_GITLAB_TOKEN` | GitLab's API: whether a push merged a merge request |
 | `WAAS_MERGED` | `true` or `false`: whether the push is a merged request's, instead of asking |
 | `SIGSTORE_ID_TOKEN` | keyless signing's identity outside GitHub Actions |
