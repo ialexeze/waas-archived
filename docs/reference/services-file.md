@@ -249,4 +249,26 @@ policy:
 
 The tag's version is its leading digits: `8.0-alpine` is 8.0, `v1.27.3-bookworm` is 1.27.3. Every `FROM` of the stage built (`docker_target`, else the last) and of the stages it reads (`FROM <stage>`, `COPY --from`, `RUN --mount=from=`) is checked, with the build arguments the delivery passes filled in over the `ARG` defaults. An earlier stage and `scratch` aren't images. A tag without a version, or a digest alone, can't meet a `version`.
 
-**When it's checked:** `plan` checks every service that changes, before anything is built. Each finding is reported where the CI shows it (GitHub: the summary's Policy section and annotations on the run; elsewhere, the log) and carried on its service in the plan; `policy_warnings` counts the warnings. One denial stops the whole run: nothing delivers, so a monorepo commit never delivers in part. `deliver --plan` checks its service again before it builds. A `deliver` without a plan reads no services file, and no policy applies to it.
+**`image_scan`** scans the image a delivery builds for known vulnerabilities, with [Trivy](https://trivy.dev), after it's built and before it's pushed: a denial pushes nothing. The CI installs Trivy only when the policy has `image_scan` (the GitHub action and the GitLab template do); elsewhere `trivy` must be on `PATH`.
+
+```yaml
+policy:
+  image_scan:
+    on_violation: deny
+    trivy: v0.77.0                     # the release to install; default the latest
+    severity: [CRITICAL, HIGH]         # what counts; this is the default
+    ignore_unfixed: true               # skip what has no fix yet; default false
+    ignore_files:
+      api: security/api.trivyignore    # in the GitOps repository, by service
+```
+
+| Field | What it is |
+|---|---|
+| `trivy` | the Trivy release, `vX.Y.Z`; without it, the latest |
+| `severity` | the severities that count: `UNKNOWN`, `LOW`, `MEDIUM`, `HIGH`, `CRITICAL`. Default `[CRITICAL, HIGH]` |
+| `ignore_unfixed` | skip vulnerabilities without a fixed version |
+| `ignore_files.<service>` | a [`.trivyignore`](https://trivy.dev/latest/docs/configuration/filtering/) for the service, a path in the GitOps repository |
+
+A service's ignore file lives in the GitOps repository, where the platform reviews it (a `CODEOWNERS` entry for its directory), never in the service's repository: Trivy is always given one, an empty file when the service has none, so a repository's own `.trivyignore` is never read. The finding names the vulnerabilities, the most severe first, with the version that fixes each. `WAAS_TRIVY_CACHE` keeps Trivy's database between runs.
+
+**When it's checked:** `base_images` is checked by `plan`, for every service that changes, before anything is built. Each finding is reported where the CI shows it (GitHub: the summary's Policy section and annotations on the run; elsewhere, the log) and carried on its service in the plan; `policy_warnings` counts the warnings. One denial stops the whole run: nothing delivers, so a monorepo commit never delivers in part. `deliver --plan` checks its service again before it builds. A `deliver` without a plan reads no services file, and no policy applies to it. `image_scan` runs in each delivery instead, since only the delivery has the image: its denial fails that service's delivery, and the others go on.

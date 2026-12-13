@@ -33,4 +33,6 @@ Acme runs about twenty services from twelve repositories: a .NET monorepo with t
 
 **Every image is signed.** Images are signed with a Cloud KMS key (`metadata.signing.key`): before an image's tag reaches the GitOps repository, and again when it is promoted. A promotion verifies the source image first. Nothing goes to a public transparency log, and a cluster admission policy can check the same key.
 
+**The platform sets the rules.** The catalog's `policy` holds what every service must meet, and no service repository can change it, since only the GitOps repository's file may hold one ([Policy](../docs/reference/services-file.md#policy)). Images are built from Microsoft's .NET 10 images or nginx 1.x, and scanned with Trivy for critical and high vulnerabilities that have a fix: in production a violation stops the delivery, in staging it warns. `ledger` is excused from the base images rule until its .NET 8 migration ends, on a date. `payments`' accepted vulnerabilities are in [`services/security/payments.trivyignore`](acme/services/security/payments.trivyignore), in the GitOps repository where the platform team reviews them.
+
 `my-gcp-project` stands in for the real project.

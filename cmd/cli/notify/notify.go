@@ -43,7 +43,7 @@ failed.`,
 					return err
 				}
 				run := notify.Overall(notify.Expect(rs, expect), status)
-				m.Status, m.Services = run.Status, run.Lines
+				m.Status, m.Services, m.PolicyWarnings = run.Status, run.Lines, run.PolicyWarnings
 				if m.Environment == "" {
 					m.Environment = run.Environment
 				}

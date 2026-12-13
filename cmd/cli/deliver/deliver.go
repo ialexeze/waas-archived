@@ -9,6 +9,7 @@ import (
 	"io"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -20,7 +21,9 @@ import (
 	"github.com/rollwright/waas/internal/gitops"
 	"github.com/rollwright/waas/internal/metrics"
 	"github.com/rollwright/waas/internal/notify"
+	"github.com/rollwright/waas/internal/policy"
 	"github.com/rollwright/waas/internal/registry"
+	"github.com/rollwright/waas/internal/scan"
 	"github.com/rollwright/waas/internal/services"
 	"github.com/rollwright/waas/internal/sign"
 	"github.com/rollwright/waas/internal/source"
@@ -46,6 +49,8 @@ type flags struct {
 	serviceType                       string
 	preflight                         bool
 	planned                           string
+	// findings are the plan's policy findings of the service.
+	findings []policy.Finding
 }
 
 // Command is waas deliver. getCI is the CI it reports to.
@@ -85,8 +90,12 @@ pushes and signs it, then writes it to the GitOps repository.`,
 			if tag == "" {
 				tag = f.r.Tag
 			}
+			if perr := cmdutil.ReportPolicy(c, res.Findings); perr != nil {
+				err = errors.Join(err, perr)
+			}
 			r := notify.Result{Service: f.r.Service, Environment: f.r.Environment, Outcome: string(res.Outcome), Status: status,
-				Image: res.Shown, Tag: tag, Duration: int(res.Duration.Seconds()), ServiceType: f.serviceType}
+				Image: res.Shown, Tag: tag, Duration: int(res.Duration.Seconds()), ServiceType: f.serviceType,
+				PolicyWarnings: policy.Count(append(f.findings, res.Findings...), policy.Warn)}
 			if f.result != "" {
 				if werr := r.Write(f.result); werr != nil {
 					err = errors.Join(err, werr)
@@ -176,10 +185,14 @@ func run(cmd *cobra.Command, c ci.Context, f *flags) (dl.Result, error) {
 	if (f.plan == "") != (f.planService == "") {
 		return dl.Result{}, errors.New("deliver: --plan and --service go together")
 	}
+	var p *services.Plan
+	var entry services.Entry
 	if f.plan != "" {
-		if err := fromPlan(cmd.Flags(), f.plan, f.planService); err != nil {
+		var err error
+		if p, entry, err = fromPlan(cmd.Flags(), f.plan, f.planService); err != nil {
 			return dl.Result{}, err
 		}
+		f.findings = entry.Findings()
 	}
 	if f.registry == "" {
 		f.registry = env.Get(env.ArtifactRegistry, "")
@@ -233,6 +246,9 @@ func run(cmd *cobra.Command, c ci.Context, f *flags) (dl.Result, error) {
 	if r.Tests, err = services.ParseTests(f.testList); err != nil {
 		return dl.Result{}, err
 	}
+	if p != nil {
+		r.Scan = p.Policy.ScanFor(entry.Name(), r.Environment, time.Now())
+	}
 	for _, kv := range f.buildArgs {
 		k, v, ok := strings.Cut(kv, "=")
 		if !ok || k == "" {
@@ -242,7 +258,8 @@ func run(cmd *cobra.Command, c ci.Context, f *flags) (dl.Result, error) {
 	}
 
 	d := dl.Deps{Registry: registry.Remote{Insecure: f.insecure}, Builder: build.Docker{}, Out: out,
-		Tests: runner{root: f.project.Root(), jig: f.jig, service: r.Service, toolchain: r.Project.Toolchain(), c: c, out: out}}
+		Tests:   runner{root: f.project.Root(), jig: f.jig, service: r.Service, toolchain: r.Project.Toolchain(), c: c, out: out},
+		Scanner: scan.Trivy{CacheDir: env.Get(env.TrivyCache, "")}}
 	if f.ghRepo == "" {
 		f.ghRepo = c.Slug()
 	}

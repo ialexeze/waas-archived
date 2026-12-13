@@ -32,6 +32,35 @@
       }
     ]
   },
+  "policy": {
+    "on_violation": "warn",
+    "base_images": {
+      "on_violation": "deny",
+      "allow": [
+        { "image": "mcr.microsoft.com/dotnet/aspnet", "version": ">= 10.0, < 11" },
+        { "image": "mcr.microsoft.com/dotnet/runtime-deps", "version": ">= 10.0, < 11" },
+        { "image": "nginx", "version": "^1.27" }
+      ],
+      "environments": {
+        "staging": { "on_violation": "warn" }
+      }
+    },
+    "image_scan": {
+      "on_violation": "deny",
+      "trivy": "v0.77.0",
+      "severity": ["CRITICAL", "HIGH"],
+      "ignore_unfixed": true,
+      "ignore_files": {
+        "payments": "services/security/payments.trivyignore"
+      },
+      "environments": {
+        "staging": { "on_violation": "warn" }
+      }
+    },
+    "exceptions": [
+      { "service": "ledger", "rule": "base_images", "reason": "on .NET 8 until the ledger migration", "until": "2027-03-31" }
+    ]
+  },
   "repositories": {
     "acme-backend": {
       "project": {

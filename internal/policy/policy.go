@@ -57,7 +57,7 @@ func (v OnViolation) Valid() bool {
 const BaseImages = "base_images"
 
 // Rules are every rule's name, for exceptions to name.
-var Rules = []string{BaseImages}
+var Rules = []string{BaseImages, ImageScan}
 
 // DateLayout is how until is written: YYYY-MM-DD.
 const DateLayout = "2006-01-02"
@@ -67,6 +67,7 @@ type Policy struct {
 	// OnViolation is every rule's, unless the rule sets its own. Default Warn.
 	OnViolation OnViolation    `json:"on_violation,omitempty"`
 	BaseImages  *BaseImageRule `json:"base_images,omitempty"`
+	ImageScan   *ImageScanRule `json:"image_scan,omitempty"`
 	Exceptions  []Exception    `json:"exceptions,omitempty"`
 }
 

@@ -37,7 +37,7 @@ func TestFromPlan(t *testing.T) {
 	if err := fs.Set("directory", "given"); err != nil {
 		t.Fatal(err)
 	}
-	if err := fromPlan(fs, file, "web"); err != nil {
+	if _, _, err := fromPlan(fs, file, "web"); err != nil {
 		t.Fatal(err)
 	}
 	for flag, want := range map[string]string{
@@ -59,7 +59,7 @@ func TestFromPlan(t *testing.T) {
 	}
 
 	cmd = Command(func() ci.Context { return &ci.Plain{} })
-	if err := fromPlan(cmd.Flags(), file, "api"); err != nil {
+	if _, _, err := fromPlan(cmd.Flags(), file, "api"); err != nil {
 		t.Fatal(err)
 	}
 	if got := cmd.Flags().Lookup("tests").Value.String(); got != `[{"name":"unit","phase":"pre_build","run":"make test"}]` {
@@ -74,7 +74,7 @@ func TestFromPlan(t *testing.T) {
 	if got := cmd.Flags().Lookup("planned").Value.String(); got != "" {
 		t.Errorf("an entry the plan didn't decide is planned: %s", got)
 	}
-	if err := fromPlan(cmd.Flags(), file, "nope"); err == nil {
+	if _, _, err := fromPlan(cmd.Flags(), file, "nope"); err == nil {
 		t.Error("an unknown entry: no error")
 	}
 	if _, _, err := deliver(t, "--plan", file); err == nil {

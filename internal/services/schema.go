@@ -22,6 +22,7 @@ type fileSchema struct {
 type policySchema struct {
 	OnViolation string            `yaml:"on_violation"`
 	BaseImages  *baseImagesSchema `yaml:"base_images"`
+	ImageScan   *imageScanSchema  `yaml:"image_scan"`
 	Exceptions  []struct {
 		Service string `yaml:"service"`
 		Rule    string `yaml:"rule"`
@@ -35,6 +36,14 @@ type ruleSchema struct {
 	Environments map[string]struct {
 		OnViolation string `yaml:"on_violation"`
 	} `yaml:"environments"`
+}
+
+type imageScanSchema struct {
+	ruleSchema    `yaml:",inline"`
+	Trivy         string            `yaml:"trivy"`
+	Severity      []string          `yaml:"severity"`
+	IgnoreUnfixed bool              `yaml:"ignore_unfixed"`
+	IgnoreFiles   map[string]string `yaml:"ignore_files"`
 }
 
 type baseImagesSchema struct {

@@ -29,8 +29,10 @@ import (
 
 	"github.com/rollwright/waas/internal/build"
 	"github.com/rollwright/waas/internal/gitops"
+	"github.com/rollwright/waas/internal/policy"
 	"github.com/rollwright/waas/internal/promote"
 	"github.com/rollwright/waas/internal/registry"
+	"github.com/rollwright/waas/internal/scan"
 	"github.com/rollwright/waas/internal/services"
 	"github.com/rollwright/waas/internal/sign"
 	"github.com/rollwright/waas/internal/source"
@@ -84,6 +86,9 @@ type Request struct {
 	// Planned, set, is what an online plan decided for the service: the
 	// deliver does that, or fails when the plan is stale.
 	Planned *services.Change
+	// Scan, set, is how the policy's image_scan scans a built image before
+	// it is pushed.
+	Scan *policy.Scan
 }
 
 // Source is the environment an image is promoted from.
@@ -115,6 +120,14 @@ type Builder interface {
 	Push(ctx context.Context, img build.Image, out io.Writer) error
 }
 
+// Scanner scans an image, as the local Docker holds it, for known
+// vulnerabilities.
+type Scanner interface {
+	Scan(ctx context.Context, image string, o scan.Options) ([]policy.Vulnerability, error)
+}
+
+var _ Scanner = scan.Trivy{}
+
 // Tester runs the service's tests.
 type Tester interface {
 	// Check checks every path the tests name, before any runs.
@@ -135,6 +148,8 @@ type Deps struct {
 	Verifier sign.Verifier
 	Builder  Builder
 	Tests    Tester
+	// Scanner scans a built image when the request asks.
+	Scanner Scanner
 	// Out gets the log.
 	Out io.Writer
 	// Now is the clock; nil is time.Now.
@@ -155,6 +170,8 @@ type Result struct {
 	// Reason is why a promotion didn't happen, when one was asked.
 	Reason   string
 	Duration time.Duration
+	// Findings are the policy's, of the delivery: its image scan's.
+	Findings []policy.Finding
 }
 
 // Run delivers r. The Result says how far it got, failing too.
@@ -244,13 +261,20 @@ func Run(ctx context.Context, r Request, d Deps) (res Result, err error) {
 	im.BuildArgs = nil
 	im = im.WithBuildArgs(r.Project.BuildArgs()).WithBuildArgs(added)
 	post := tests.Of(r.Tests, services.PostBuild)
-	im.Load = len(post) > 0
+	im.Load = len(post) > 0 || r.Scan != nil
 	if err := d.Builder.Image(ctx, im, out); err != nil {
 		return res, err
 	}
 	if im.Load {
-		if err := d.Tests.Run(ctx, post, services.PostBuild, im.Ref); err != nil {
-			return res, fmt.Errorf("%s not pushed: %w", im.Ref, err)
+		if len(post) > 0 {
+			if err := d.Tests.Run(ctx, post, services.PostBuild, im.Ref); err != nil {
+				return res, fmt.Errorf("%s not pushed: %w", im.Ref, err)
+			}
+		}
+		if r.Scan != nil {
+			if res.Findings, err = scanImage(ctx, r.Scan, im.Ref, d, out); err != nil {
+				return res, fmt.Errorf("%s not pushed: %w", im.Ref, err)
+			}
 		}
 		if err := d.Builder.Push(ctx, im, out); err != nil {
 			return res, err

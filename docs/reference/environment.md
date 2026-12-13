@@ -32,6 +32,7 @@ Signing in to the registry is the caller's, before `waas` runs: `waas` uses Dock
 | `WAAS_MERGED` | `true` or `false`: whether the push is a merged request's, instead of asking |
 | `WAAS_PACKAGE_TOKEN` | GitHub Packages, with `deliver --github-packages` |
 | `SIGSTORE_ID_TOKEN` | keyless signing's identity outside GitHub Actions |
+| `WAAS_TRIVY_CACHE` | Trivy's cache directory, for the policy's `image_scan`: its vulnerability database, kept between runs |
 
 The image tag is `build-<run>-sha-<commit>`; without a run number, give `--tag`.
 
@@ -94,6 +95,6 @@ The variables of [`gitlab/delivery.yml`](../../gitlab/delivery.yml) and [`gitlab
 | `WAAS_ID_TOKEN_AUDIENCE` | `$CI_SERVER_URL` | the audience of `WAAS_ID_TOKEN`, the job's OIDC token |
 | `WAAS_API_AUDIENCE` | `waas-ui` | the audience of `WAAS_API_ID_TOKEN`, for a record without `WAAS_API_KEY` |
 | `WAAS_DELIVER_IMAGE` | `docker:cli` | the delivery jobs' image; projects build in their toolchain's image on the `docker:dind` service |
-| `WAAS_IMAGE` | `docker:cli` | the plan and notify jobs' image: `sh`, or `apk` to add curl, git and cosign |
+| `WAAS_IMAGE` | `docker:cli` | the plan and notify jobs' image: `sh`, or `apk` to add curl, git, jq and cosign |
 | `WAAS_VERSION` | `latest` | the waas release |
 | `WAAS_SOURCE` | `https://raw.githubusercontent.com/rollwright/waas/v0` | where `install.sh` and `gitlab/deliver.yml` are read: a fork, or a pinned ref |

@@ -1,7 +1,10 @@
 package deliver
 
 import (
+	"context"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,6 +12,7 @@ import (
 
 	"github.com/rollwright/waas/internal/build"
 	"github.com/rollwright/waas/internal/policy"
+	"github.com/rollwright/waas/internal/scan"
 	"github.com/rollwright/waas/internal/services"
 )
 
@@ -70,4 +74,54 @@ func Recheck(p *services.Plan, e services.Entry, root string, today time.Time) e
 		return nil
 	}
 	return fmt.Errorf("the policy denies %s:\n  - %s", e.Name(), strings.Join(denied, "\n  - "))
+}
+
+// scanImage scans image as s says: its ignore file read from the GitOps
+// checkout, else an empty one, so the service repository's .trivyignore is
+// never read. The findings, and an error when they deny.
+func scanImage(ctx context.Context, s *policy.Scan, image string, d Deps, out io.Writer) ([]policy.Finding, error) {
+	if d.Scanner == nil {
+		return nil, errors.New("the policy scans images, and no scanner is set")
+	}
+	ignore, done, err := ignoreFile(s.IgnoreFile, d.GitOpsDir)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+	vs, err := d.Scanner.Scan(ctx, image, scan.Options{Severity: s.Severity, IgnoreUnfixed: s.IgnoreUnfixed, IgnoreFile: ignore})
+	if err != nil {
+		return nil, err
+	}
+	fs := s.Findings(image, vs)
+	if len(fs) == 0 {
+		fmt.Fprintf(out, "✅ Scanned %s: no known %s vulnerabilities\n", image, strings.Join(s.Severity, ", "))
+		return nil, nil
+	}
+	if policy.Denied(fs) {
+		return fs, fmt.Errorf("the policy denies it: %s", fs[0].Message)
+	}
+	fmt.Fprintln(out, "⚠️", fs[0].Message)
+	return fs, nil
+}
+
+// ignoreFile is the path of the ignore file the scan reads: rel in the
+// GitOps checkout dir, or, rel "", an empty file of its own, removed by done.
+func ignoreFile(rel, dir string) (path string, done func(), err error) {
+	if rel != "" {
+		clean, err := policy.CleanIgnoreFile(rel)
+		if err != nil {
+			return "", nil, err
+		}
+		path = filepath.Join(dir, clean)
+		if _, err := os.Stat(path); err != nil {
+			return "", nil, fmt.Errorf("the ignore file %s isn't in the GitOps repository: %w", clean, err)
+		}
+		return path, func() {}, nil
+	}
+	f, err := os.CreateTemp("", "waas-trivyignore-*")
+	if err != nil {
+		return "", nil, err
+	}
+	f.Close()
+	return f.Name(), func() { os.Remove(f.Name()) }, nil
 }

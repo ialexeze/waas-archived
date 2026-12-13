@@ -1,6 +1,7 @@
 package deliver
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -8,6 +9,7 @@ import (
 	"time"
 
 	"github.com/rollwright/waas/internal/policy"
+	"github.com/rollwright/waas/internal/scan"
 	"github.com/rollwright/waas/internal/services"
 )
 
@@ -36,5 +38,88 @@ func TestRecheck(t *testing.T) {
 	e["docker_target"] = "web"
 	if err := Recheck(p, e, root, time.Now()); err != nil {
 		t.Errorf("a warning fails: %v", err)
+	}
+}
+
+type scanner struct {
+	f     *fakes
+	found []policy.Vulnerability
+	// ignore is the ignore file the scan was given, and what it held.
+	ignore, held *string
+}
+
+func (s scanner) Scan(_ context.Context, image string, o scan.Options) ([]policy.Vulnerability, error) {
+	s.f.add("scan " + image + " " + strings.Join(o.Severity, ","))
+	raw, err := os.ReadFile(o.IgnoreFile)
+	if err != nil {
+		return nil, err
+	}
+	*s.ignore, *s.held = o.IgnoreFile, string(raw)
+	return s.found, nil
+}
+
+// The image is loaded, scanned, and pushed only when nothing denies; the
+// ignore file is the GitOps repository's, else an empty one of WaaS's own.
+func TestRun_Scan(t *testing.T) {
+	vuln := []policy.Vulnerability{{ID: "CVE-2026-1", Package: "openssl", Installed: "3.0.1", Fixed: "3.0.2", Severity: "CRITICAL"}}
+	image := reg + "/api-production:" + tag
+	for name, tc := range map[string]struct {
+		on       policy.OnViolation
+		found    []policy.Vulnerability
+		ignore   string
+		pushed   bool
+		findings int
+	}{
+		"clean":                         {policy.Deny, nil, "", true, 0},
+		"warns":                         {policy.Warn, vuln, "", true, 1},
+		"denies":                        {policy.Deny, vuln, "", false, 1},
+		"the GitOps repo's ignore file": {policy.Deny, nil, "security/api.trivyignore", true, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r, d, f := setup(t, "build-5-sha-bbbbbbb")
+			if tc.ignore != "" {
+				path := filepath.Join(d.GitOpsDir, tc.ignore)
+				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, []byte("CVE-2026-9\n"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var ignore, held string
+			d.Scanner = scanner{f: f, found: tc.found, ignore: &ignore, held: &held}
+			r.Scan = &policy.Scan{Service: "api", OnViolation: tc.on, Severity: []string{"CRITICAL", "HIGH"}, IgnoreFile: tc.ignore}
+			res, err := Run(context.Background(), r, d)
+			log := strings.Join(f.log, "\n")
+			if !strings.Contains(log, "image "+image+" load=yes") || !strings.Contains(log, "scan "+image+" CRITICAL,HIGH") {
+				t.Errorf("not loaded and scanned:\n%s", log)
+			}
+			if pushed := strings.Contains(log, "push-image"); pushed != tc.pushed || (err == nil) != tc.pushed {
+				t.Errorf("pushed %v, err %v:\n%s", pushed, err, log)
+			}
+			if len(res.Findings) != tc.findings {
+				t.Errorf("findings: %+v", res.Findings)
+			}
+			if tc.ignore != "" && (ignore != filepath.Join(d.GitOpsDir, tc.ignore) || held != "CVE-2026-9\n") {
+				t.Errorf("ignore file %q held %q", ignore, held)
+			}
+			if tc.ignore == "" && (ignore == "" || held != "") {
+				t.Errorf("no ignore file of the platform's: %q held %q", ignore, held)
+			}
+		})
+	}
+}
+
+// An ignore file that leaves the GitOps checkout, or isn't there, fails
+// before anything is pushed.
+func TestRun_ScanIgnoreFileProblems(t *testing.T) {
+	for _, path := range []string{"../outside", "security/missing"} {
+		r, d, f := setup(t, "build-5-sha-bbbbbbb")
+		var ignore, held string
+		d.Scanner = scanner{f: f, ignore: &ignore, held: &held}
+		r.Scan = &policy.Scan{Service: "api", OnViolation: policy.Deny, Severity: []string{"HIGH"}, IgnoreFile: path}
+		if _, err := Run(context.Background(), r, d); err == nil || strings.Contains(strings.Join(f.log, "\n"), "push-image") {
+			t.Errorf("%s: err %v, log %v", path, err, f.log)
+		}
 	}
 }

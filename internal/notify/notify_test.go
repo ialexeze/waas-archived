@@ -156,3 +156,19 @@ func TestResult_WriteMakesTheDirectory(t *testing.T) {
 		t.Errorf("%+v, %v", r, err)
 	}
 }
+
+// The policy's warnings are counted across the run and get one line.
+func TestText_PolicyWarnings(t *testing.T) {
+	run := Overall([]Result{{Service: "api", Status: Success, PolicyWarnings: 2}, {Service: "web", Status: Success, PolicyWarnings: 1}}, Success)
+	if run.PolicyWarnings != 3 {
+		t.Fatalf("summed: %d", run.PolicyWarnings)
+	}
+	for n, want := range map[int]string{1: "⚠️ 1 policy warning: see", 3: "⚠️ 3 policy warnings: see"} {
+		if got := (Message{Status: Success, PolicyWarnings: n}).Text(); !strings.Contains(got, want) {
+			t.Errorf("%d:\n%s", n, got)
+		}
+	}
+	if got := (Message{Status: Success}).Text(); strings.Contains(got, "policy") {
+		t.Errorf("none:\n%s", got)
+	}
+}

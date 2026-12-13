@@ -104,3 +104,36 @@ func TestResolve_PolicyIsTheGitOpsRepositorys(t *testing.T) {
 		t.Errorf("from the GitOps repository: %+v, %v", m, err)
 	}
 }
+
+func TestParse_ImageScan(t *testing.T) {
+	f, err := Parse("s.yaml", []byte(`
+policy:
+  image_scan:
+    on_violation: deny
+    trivy: v0.77.0
+    severity: [CRITICAL]
+    ignore_unfixed: true
+    ignore_files: { api: security/api.trivyignore.yaml }
+services: [{ name: api }]
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := f.Policy.ImageScan
+	if s.OnViolation != policy.Deny || s.Trivy != "v0.77.0" || len(s.Severity) != 1 || !s.IgnoreUnfixed || s.IgnoreFiles["api"] != "security/api.trivyignore.yaml" {
+		t.Errorf("%+v", s)
+	}
+	_, err = Parse("s.yaml", []byte(`
+policy:
+  image_scan:
+    trivy: latest
+    severity: [SEVERE]
+    ignore_files: { api: ../outside }
+services: [{ name: api }]
+`))
+	for _, want := range []string{"must be a Trivy release", `"SEVERE" must be one of`, "must be a path in the GitOps repository"} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("want %q in:\n%v", want, err)
+		}
+	}
+}

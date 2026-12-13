@@ -1,6 +1,7 @@
 package services
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 
@@ -34,6 +35,9 @@ func parsePolicy(root object) *policy.Policy {
 		}
 		p.BaseImages = r
 	}
+	if so, ok := po.Object(policy.ImageScan, "an object: {on_violation: ...}"); ok {
+		p.ImageScan = parseImageScan(so)
+	}
 	for _, e := range po.Objects("exceptions", "a list", "an object: {service, rule, reason, until}") {
 		x := policy.Exception{Service: e.Text("service"), Rule: e.Text("rule"), Reason: e.Text("reason"), Until: e.Text("until")}
 		if x.Service == "" {
@@ -52,6 +56,38 @@ func parsePolicy(root object) *policy.Policy {
 	}
 	return p
 }
+
+// parseImageScan reads image_scan: a Trivy release (vX.Y.Z), severities
+// Trivy knows, and ignore files inside the GitOps repository.
+func parseImageScan(o object) *policy.ImageScanRule {
+	r := &policy.ImageScanRule{Rule: parseRule(o), Trivy: o.Text("trivy"), IgnoreUnfixed: o.Bool("ignore_unfixed")}
+	if r.Trivy != "" && !trivyRelease.MatchString(r.Trivy) {
+		o.add("%s: %q must be a Trivy release, such as v0.77.0", o.path("trivy"), r.Trivy)
+	}
+	for _, sev := range o.Texts("severity", "a list: [CRITICAL, HIGH]") {
+		if !slices.Contains(policy.Severities, sev) {
+			o.add("%s: %q must be one of %s", o.path("severity"), sev, strings.Join(policy.Severities, ", "))
+			continue
+		}
+		r.Severity = append(r.Severity, sev)
+	}
+	files := o.TextMap("ignore_files", "an object of each service's ignore file")
+	for _, service := range sortedKeys(files) {
+		clean, err := policy.CleanIgnoreFile(files[service])
+		if err != nil {
+			o.add("%s.%s: %v", o.path("ignore_files"), service, err)
+			continue
+		}
+		if r.IgnoreFiles == nil {
+			r.IgnoreFiles = map[string]string{}
+		}
+		r.IgnoreFiles[service] = clean
+	}
+	return r
+}
+
+// trivyRelease is a Trivy release's tag.
+var trivyRelease = regexp.MustCompile(`^v\d+\.\d+\.\d+$`)
 
 // parseRule reads what every rule has: on_violation, and each
 // environment's.

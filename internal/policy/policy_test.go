@@ -167,3 +167,56 @@ func TestParseConstraint(t *testing.T) {
 		t.Error("nonsense: no error")
 	}
 }
+
+// ScanFor: the rule's settings for the service, nil when off or excused.
+func TestScanFor(t *testing.T) {
+	today := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+	p := &Policy{ImageScan: &ImageScanRule{Rule: Rule{OnViolation: Deny, Environments: map[string]Environment{"dev": {OnViolation: Off}}},
+		IgnoreUnfixed: true, IgnoreFiles: map[string]string{"api": "security/api.trivyignore"}},
+		Exceptions: []Exception{{Service: "legacy", Rule: ImageScan, Reason: "r", Until: "2027-06-30"}}}
+	s := p.ScanFor("api", "production", today)
+	if s == nil || s.OnViolation != Deny || !reflect.DeepEqual(s.Severity, DefaultSeverity) || !s.IgnoreUnfixed || s.IgnoreFile != "security/api.trivyignore" {
+		t.Errorf("api: %+v", s)
+	}
+	if s := p.ScanFor("api", "dev", today); s != nil {
+		t.Errorf("off in dev: %+v", s)
+	}
+	if s := p.ScanFor("legacy", "production", today); s != nil {
+		t.Errorf("excused: %+v", s)
+	}
+	if s := (&Policy{}).ScanFor("api", "production", today); s != nil {
+		t.Errorf("no image_scan: %+v", s)
+	}
+}
+
+// One finding, the most severe first, five named and the rest counted.
+func TestScan_Findings(t *testing.T) {
+	s := &Scan{Service: "api", OnViolation: Warn}
+	if fs := s.Findings("img", nil); fs != nil {
+		t.Errorf("none: %+v", fs)
+	}
+	var vs []Vulnerability
+	for i := range 6 {
+		vs = append(vs, Vulnerability{ID: "CVE-H" + string(rune('0'+i)), Package: "p", Installed: "1", Severity: "HIGH"})
+	}
+	vs = append(vs, Vulnerability{ID: "CVE-C", Package: "openssl", Installed: "3.0.1", Fixed: "3.0.2", Severity: "CRITICAL"})
+	fs := s.Findings("img:1", vs)
+	if len(fs) != 1 || fs[0].Rule != ImageScan || fs[0].OnViolation != Warn {
+		t.Fatalf("%+v", fs)
+	}
+	want := "api: img:1 has 7 known vulnerabilities (1 CRITICAL, 6 HIGH): CVE-C (openssl 3.0.1, fixed in 3.0.2), CVE-H0 (p 1, no fix yet)"
+	if !strings.HasPrefix(fs[0].Message, want) || !strings.HasSuffix(fs[0].Message, "and 2 more") {
+		t.Errorf("message:\n%s", fs[0].Message)
+	}
+}
+
+func TestCleanIgnoreFile(t *testing.T) {
+	if p, err := CleanIgnoreFile("security/./api.trivyignore"); err != nil || p != "security/api.trivyignore" {
+		t.Errorf("%q, %v", p, err)
+	}
+	for _, bad := range []string{"", "/etc/x", "../x", "a/../../x"} {
+		if _, err := CleanIgnoreFile(bad); err == nil {
+			t.Errorf("%q: no error", bad)
+		}
+	}
+}
