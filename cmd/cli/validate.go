@@ -6,25 +6,30 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/rollwright/waas/cmd/cli/cmdutil"
-	"github.com/rollwright/waas/internal/config"
 	"github.com/rollwright/waas/internal/services"
 )
 
 func validateCmd() *cobra.Command {
-	var file string
 	cmd := &cobra.Command{
-		Use:   "validate",
-		Short: "check waas.yaml, and the services file it names",
-		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			path, _ := cmd.Flags().GetString("file")
-			c, err := config.Local(path)
+		Use:   "validate [services file]",
+		Short: "check waas.yaml and --set, and the services file",
+		Long: `Checks the repository's waas.yaml and the settings --set gives, and the
+services file: the one given, YAML or JSON, the extension optional; else the
+one waas.yaml names, else services.`,
+		Args: cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			l, err := cmdutil.Layers(cmd)
 			if err != nil {
 				return err
 			}
+			c := l.Local
 			out := cmd.OutOrStdout()
 			if c != nil {
 				fmt.Fprintln(out, "✅ waas.yaml")
+			}
+			var file string
+			if len(args) > 0 {
+				file = args[0]
 			}
 			if file == "" {
 				file = c.ServicesFile()
@@ -40,6 +45,5 @@ func validateCmd() *cobra.Command {
 			return err
 		},
 	}
-	cmd.Flags().StringVar(&file, "services-file", "", "the services file, YAML or JSON, the extension optional (default: the one waas.yaml names, else services)")
 	return cmd
 }

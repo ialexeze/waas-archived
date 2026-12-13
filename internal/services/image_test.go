@@ -27,7 +27,7 @@ services:
 	if v := otel.Verify(); v == nil || v.Key != "cosign.pub" || v.Keyless {
 		t.Errorf("key verify: %+v", v)
 	}
-	if api.Verify() != nil || (Verify{}).OrNil() != nil {
+	if api.Verify() != nil {
 		t.Error("no verify, yet one")
 	}
 }

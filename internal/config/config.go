@@ -3,10 +3,9 @@
 // file, and how deliveries and notices run. The services file says what is
 // delivered; this file says how WaaS runs.
 //
-// Each field stands for a flag of plan, deliver or notify, and fills it when
-// the flag isn't given. A flag given wins, then the repository's waas.yaml
-// (-f), then the GitOps repository's, then the environment and the flag's
-// default.
+// Any field can be set on the command line too, with --set path=value. A
+// field set there wins, then the repository's waas.yaml (-f), then the
+// GitOps repository's, then the default (Layers).
 package config
 
 import (
@@ -14,10 +13,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
+	"regexp"
 	"strings"
-
-	"github.com/spf13/pflag"
 
 	"github.com/rollwright/waas/internal/dashboard"
 	"github.com/rollwright/waas/internal/sign"
@@ -163,156 +160,12 @@ type Notify struct {
 	Always  *bool  `yaml:"always" json:"always,omitempty"`
 }
 
-// setting is a field set, as the flag it fills: field is its path in the
-// file, for messages. A list sets the flag once per value.
-type setting struct {
-	field, flag string
-	values      []string
-}
-
-// settings are the fields c sets.
-func (c *Config) settings() []setting {
-	var out []setting
-	add := func(field, flag, value string) {
-		if value != "" {
-			out = append(out, setting{field, flag, []string{value}})
-		}
-	}
-	addList := func(field, flag string, values []string) {
-		if len(values) > 0 {
-			out = append(out, setting{field, flag, values})
-		}
-	}
-	addBool := func(field, flag string, b *bool) {
-		if b != nil {
-			add(field, flag, strconv.FormatBool(*b))
-		}
-	}
-	if r := c.Repository; r != nil {
-		add("repository.name", "repository", r.Name)
-		addBool("repository.monorepo", "monorepo", r.Monorepo)
-		add("repository.service", "service", r.Service)
-	}
-	// The plan's file: plan writes it (--output), deliver reads it (--plan).
-	add("plan", "output", c.Plan)
-	add("plan", "plan", c.Plan)
-	if g := c.GitLab; g != nil {
-		add("gitlab.pipeline", "gitlab-pipeline", g.Pipeline)
-		addList("gitlab.include", "gitlab-include", g.Include)
-	}
-	if g := c.GitOps; g != nil {
-		add("gitops.repo", "gitops-repo", g.Repo)
-		add("gitops.host", "gitops-host", g.Host)
-		add("gitops.ref", "git-ref", g.Ref)
-		add("gitops.user", "git-user", g.User)
-		if a := g.Author; a != nil {
-			add("gitops.author.name", "author-name", a.Name)
-			add("gitops.author.email", "author-email", a.Email)
-		}
-		if g.Attempts != 0 {
-			add("gitops.attempts", "attempts", strconv.Itoa(g.Attempts))
-		}
-	}
-	if s := c.Services; s != nil {
-		add("services.from", "services-from", s.From)
-		add("services.dir", "services-dir", s.Dir)
-		add("services.file", "services-file", s.File)
-		add("services.catalog", "catalog", s.Catalog)
-	}
-	add("registry", "registry", c.Registry)
-	if d := c.Deliver; d != nil {
-		addBool("deliver.promote", "promote", d.Promote)
-		add("deliver.compare", "compare", d.Compare)
-		if p := d.Packages; p != nil {
-			addBool("deliver.packages.github", "github-packages", p.GitHub)
-			addList("deliver.packages.nuget_sources", "nuget-source", p.NuGetSources)
-			add("deliver.packages.user", "package-user", p.User)
-		}
-		if s := d.Signing; s != nil {
-			add("deliver.signing.key", "signing-key", s.Key)
-			if k := s.Keyless; k != nil {
-				addBool("deliver.signing.keyless.enabled", "signing-keyless", k.Enabled)
-				add("deliver.signing.keyless.identity", "signing-identity", k.Identity)
-				add("deliver.signing.keyless.issuer", "signing-issuer", k.Issuer)
-			}
-			addBool("deliver.signing.sbom", "sbom", s.SBOM)
-		}
-	}
-	if d := c.Dashboards; d != nil {
-		if g := d.GitOps; g != nil {
-			add("dashboards.gitops.name", "gitops-dashboard-name", g.Name)
-			add("dashboards.gitops.url", "gitops-dashboard", g.URL)
-		}
-		if v := d.Deliveries; v != nil {
-			if w := v.WaaS; w != nil {
-				add("dashboards.deliveries.waas.url", "waas-url", w.URL)
-			}
-			if c := v.Custom; c != nil {
-				add("dashboards.deliveries.custom.name", "deliveries-name", c.Name)
-				add("dashboards.deliveries.custom.url", "deliveries-url", c.URL)
-				add("dashboards.deliveries.custom.service_link", "deliveries-link", c.ServiceLink)
-			}
-		}
-	}
-	if n := c.Notify; n != nil {
-		add("notify.mention", "mention", n.Mention)
-		addBool("notify.always", "always", n.Always)
-	}
-	return out
-}
-
 // early are the fields used before the GitOps repository is read: the
 // repository delivering, the plan's file, where the GitOps repository is,
 // how to sign in to it, and whether the services file is in it; and
 // notify's, which reads the repository's file alone. Its own waas.yaml can't
 // set them.
 var early = []string{"repository.", "plan", "gitops.repo", "gitops.host", "gitops.ref", "gitops.user", "services.from", "notify."}
-
-// Apply fills each flag of fs that c sets and that isn't given. A flag
-// given empty isn't given. A flag the command doesn't have is left out, and
-// so are the repository's fields where the command doesn't take the
-// repository: deliver's --service is the planned service's name. The flags it
-// fills count as given: a layer applied after doesn't change them.
-func (c *Config) Apply(fs *pflag.FlagSet) error {
-	if c == nil {
-		return nil
-	}
-	takesRepository := fs.Lookup("repository") != nil
-	for _, s := range c.settings() {
-		f := fs.Lookup(s.flag)
-		if f == nil || given(f) || strings.HasPrefix(s.field, "repository.") && !takesRepository {
-			continue
-		}
-		for _, v := range s.values {
-			if err := fs.Set(s.flag, v); err != nil {
-				return fmt.Errorf("%s: %w", s.field, err)
-			}
-		}
-	}
-	return nil
-}
-
-// Defaults gives each flag given empty its default back, once every layer
-// has had its turn: "--git-ref ”" is main.
-func Defaults(fs *pflag.FlagSet) error {
-	var err error
-	fs.VisitAll(func(f *pflag.Flag) {
-		if err == nil && f.Changed && !given(f) && f.DefValue != "" && f.DefValue != "[]" {
-			err = fs.Set(f.Name, f.DefValue)
-		}
-	})
-	return err
-}
-
-// given says f was given a value: set on the command line, or by a layer,
-// and not empty.
-func given(f *pflag.Flag) bool {
-	if !f.Changed {
-		return false
-	}
-	v := f.Value.String()
-	return v != "" && v != "[]"
-}
 
 // signing is deliver.signing; nil when unset.
 func (c *Config) signing() *Signing {
@@ -348,6 +201,19 @@ func Load(path string) (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
+	c, problems := parse(raw)
+	if len(problems) > 0 {
+		return nil, invalid(path, problems)
+	}
+	c.Path = path
+	return c, nil
+}
+
+// lineRE is the line a problem is on.
+var lineRE = regexp.MustCompile(`^line \d+`)
+
+// parse is the waas.yaml raw, and what is wrong with it.
+func parse(raw []byte) (*Config, []string) {
 	var c Config
 	problems := strict.Problems(raw, &c)
 	if s := c.signing(); s != nil {
@@ -361,11 +227,7 @@ func Load(path string) (*Config, error) {
 		}
 	}
 	problems = append(problems, c.Dashboards.problems()...)
-	if len(problems) > 0 {
-		return nil, invalid(path, problems)
-	}
-	c.Path = path
-	return &c, nil
+	return &c, problems
 }
 
 // Local is the repository's waas.yaml: path when it is given (a file, or a
@@ -422,10 +284,10 @@ func FromGitOps(dir string) (*Config, error) {
 		return nil, err
 	}
 	var problems []string
-	for _, s := range c.settings() {
+	for _, f := range c.fields() {
 		for _, e := range early {
-			if s.field == e || strings.HasSuffix(e, ".") && strings.HasPrefix(s.field, e) {
-				problems = append(problems, s.field+" can't be set here: it is read before this file, or without it; set it in the repository's waas.yaml, or with its flag")
+			if f == e || strings.HasSuffix(e, ".") && strings.HasPrefix(f, e) {
+				problems = append(problems, f+" can't be set here: it is read before this file, or without it; set it in the repository's waas.yaml, or with --set")
 			}
 		}
 	}

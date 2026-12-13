@@ -39,8 +39,8 @@ services:
 }
 
 func policyArgs(gitops string) []string {
-	return []string{"plan", "--offline", "--services-from", "gitops", "--gitops-dir", gitops, "--catalog", "services",
-		"--repository", "shop", "--branch", "main", "--merged", "true"}
+	return []string{"plan", "--offline", "--set", "services.from=gitops", "--gitops-dir", gitops, "--set", "services.catalog=services",
+		"--set", "repository.name=shop", "--branch", "main", "--merged", "true"}
 }
 
 // A warning is reported, counted in policy_warnings, and carried on its

@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/rollwright/waas/internal/ci"
+	"github.com/rollwright/waas/internal/config"
+	dl "github.com/rollwright/waas/internal/deliver"
 	"github.com/rollwright/waas/internal/notify"
 )
 
@@ -27,58 +29,80 @@ const plan = `{
   "config": {"dashboards": {"gitops": {"url": "https://cd.example/{app}"}}, "gitops": {"attempts": 5}}
 }`
 
-func TestFromPlan(t *testing.T) {
+// writePlan writes doc as a plan file.
+func writePlan(t *testing.T, doc string) string {
+	t.Helper()
 	file := filepath.Join(t.TempDir(), "plan.json")
-	if err := os.WriteFile(file, []byte(plan), 0o644); err != nil {
+	if err := os.WriteFile(file, []byte(doc), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	cmd := Command(func() ci.Context { return &ci.Plain{} })
-	fs := cmd.Flags()
-	if err := fs.Set("directory", "given"); err != nil {
+	return file
+}
+
+// planRequest is the request of the plan file's service name, the plan's
+// GitOps waas.yaml joining the defaults.
+func planRequest(t *testing.T, file, name string) (dl.Request, *config.Config) {
+	t.Helper()
+	p, e, err := readPlan(file, name)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := fromPlan(fs, file, "web"); err != nil {
+	s := config.Layers{Set: &config.Config{Registry: "reg.example/p"}, GitOps: p.Config}.Merged()
+	r, err := request(gh(filepath.Join(t.TempDir(), "out")), p, e, name, s)
+	if err != nil {
 		t.Fatal(err)
 	}
-	for flag, want := range map[string]string{
-		"deliver-as": "web-shop", "environment": "production", "configuration": "Release", "type": "nx",
-		"project-version": "20.x", "project-image": "mirror/node:20", "dockerfile": "web.Dockerfile", "docker-target": "serve",
-		"service-type": "frontend", "nx-project": "web", "directory": "given",
-		"gitops":               `{"key":".services.web-shop","path":"environment/production"}`,
-		"promote-from-service": "web-shop-staging", "promote-from-environment": "staging",
-		"promote-from-gitops": `{"path":"environment/staging","key":""}`, "signing-keyless": "true",
-		"signing-identity": "^https://github.com/acme/", "signing-issuer": "https://issuer", "sbom": "true", "tests": "",
-		// An online plan's decision, and the tag it decided with.
-		"planned": `{"action":"build","current":"build-8-sha-1111111","next":"build-9-sha-0bf6e22"}`, "tag": "build-9-sha-0bf6e22",
-		// The GitOps repository's waas.yaml, as the plan read it.
-		"gitops-dashboard": "https://cd.example/{app}", "attempts": "5",
-	} {
-		if got := fs.Lookup(flag).Value.String(); got != want {
-			t.Errorf("--%s = %q, want %q", flag, got, want)
-		}
+	return r, s
+}
+
+func TestRequest(t *testing.T) {
+	file := writePlan(t, plan)
+	r, s := planRequest(t, file, "web")
+	if r.Service != "web-shop" || r.Environment != "production" || r.Project.Type() != "nx" ||
+		r.Project.Toolchain().Image != "mirror/node:20" || r.Image.Dockerfile != "web.Dockerfile" || r.Image.Target != "serve" ||
+		r.Image.Context != "." || r.Target.Key != ".services.web-shop" || r.Repository != "reg.example/p/web-shop" {
+		t.Errorf("request %+v", r)
+	}
+	if b := r.Project.BuildArgs(); len(b) != 1 || b[0] != [2]string{"NX_PROJECT", "web"} {
+		t.Errorf("nx project %v", b)
+	}
+	if p := r.Promote; p == nil || p.Service != "web-shop-staging" || p.Environment != "staging" || p.Target.Path != "environment/staging" {
+		t.Errorf("promote %+v", p)
+	}
+	// An online plan's decision, and the tag it decided with.
+	if r.Planned == nil || r.Planned.Action != "build" || r.Tag != "build-9-sha-0bf6e22" {
+		t.Errorf("planned %+v, tag %s", r.Planned, r.Tag)
+	}
+	// The GitOps repository's waas.yaml, as the plan read it.
+	if s.GitOps.Attempts != 5 || r.Attempts != 5 || s.Dashboards.GitOps.URL != "https://cd.example/{app}" {
+		t.Errorf("settings %+v", s.GitOps)
 	}
 
-	cmd = Command(func() ci.Context { return &ci.Plain{} })
-	if _, _, err := fromPlan(cmd.Flags(), file, "api"); err != nil {
-		t.Fatal(err)
+	r, _ = planRequest(t, file, "api")
+	if len(r.Tests) != 1 || r.Tests[0].Name != "unit" {
+		t.Errorf("tests %+v", r.Tests)
 	}
-	if got := cmd.Flags().Lookup("tests").Value.String(); got != `[{"name":"unit","phase":"pre_build","run":"make test"}]` {
-		t.Errorf("tests %s", got)
+	if r.Project.Type() != "dotnet" {
+		t.Errorf("project %s", r.Project.Type())
 	}
-	if got := cmd.Flags().Lookup("nx-project").Value.String(); got != "" {
-		t.Errorf("dotnet got an nx project: %s", got)
+	if r.Promote != nil {
+		t.Errorf(`"promote": false still promotes from %+v`, r.Promote)
 	}
-	if got := cmd.Flags().Lookup("promote-from-service").Value.String(); got != "" {
-		t.Errorf(`"promote": false still promotes from %s`, got)
+	if r.Planned != nil {
+		t.Errorf("an entry the plan didn't decide is planned: %+v", r.Planned)
 	}
-	if got := cmd.Flags().Lookup("planned").Value.String(); got != "" {
-		t.Errorf("an entry the plan didn't decide is planned: %s", got)
-	}
-	if _, _, err := fromPlan(cmd.Flags(), file, "nope"); err == nil {
+	if _, _, err := readPlan(file, "nope"); err == nil {
 		t.Error("an unknown entry: no error")
 	}
 	if _, _, err := deliver(t, "--plan", file); err == nil {
 		t.Error("--plan without --service: no error")
+	}
+	// deliver.promote false in waas.yaml: never promotes.
+	p, e, _ := readPlan(file, "web")
+	no := false
+	s = config.Layers{Set: &config.Config{Registry: "r", Deliver: &config.Deliver{Promote: &no}}}.Merged()
+	if r, err := request(&ci.Plain{}, p, e, "web", s); err != nil || r.Promote != nil {
+		t.Errorf("deliver.promote false: %+v, %v", r.Promote, err)
 	}
 }
 
@@ -86,17 +110,10 @@ func TestFromPlan(t *testing.T) {
 // come from the plan, and the re-run stops unchanged.
 func TestDeliver_FromPlan(t *testing.T) {
 	origin := gitopsOrigin(t, "build-12-sha-0bf6e22")
-	file := filepath.Join(t.TempDir(), "plan.json")
-	p := `{"deliver": true, "name": "staging", "branch": "dev", "domain": "staging", "services": [{"name": "api", "delivery_name": "api-staging", "project": {"type": "generic"}}]}`
-	if err := os.WriteFile(file, []byte(p), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	gh := ci.GitHub{Getenv: func(k string) string {
-		return map[string]string{"GITHUB_RUN_NUMBER": "12", "GITHUB_SHA": "0bf6e22aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}[k]
-	}}
-	cmd := Command(func() ci.Context { return gh })
+	file := writePlan(t, `{"deliver": true, "name": "staging", "branch": "dev", "domain": "staging", "services": [{"name": "api", "delivery_name": "api-staging", "project": {"type": "generic"}}]}`)
+	cmd := newCmd(gh(filepath.Join(t.TempDir(), "out")))
 	result := filepath.Join(t.TempDir(), "r.json")
-	cmd.SetArgs([]string{"--plan", file, "--service", "api", "--registry", "reg.example/p", "--gitops-repo", origin, "--result", result})
+	cmd.SetArgs([]string{"--plan", file, "--service", "api", "--set", "registry=reg.example/p", "--set", "gitops.repo=" + origin, "--result", result})
 	cmd.SetOut(io.Discard)
 	cmd.SetErr(io.Discard)
 	if err := cmd.Execute(); err != nil {
@@ -108,26 +125,25 @@ func TestDeliver_FromPlan(t *testing.T) {
 	}
 }
 
-// An imported service delivers with --image, and its verify as the
-// --verify flags.
-func TestFromPlan_Import(t *testing.T) {
-	file := filepath.Join(t.TempDir(), "plan.json")
-	doc := `{"deliver": true, "name": "staging", "branch": "dev", "domain": "s", "services": [
+// An imported service imports its Dockerfile's image, checked with its
+// verify.
+func TestRequest_Import(t *testing.T) {
+	file := writePlan(t, `{"deliver": true, "name": "staging", "branch": "dev", "domain": "s", "services": [
 	  {"name": "keycloak", "image": true, "build": {"dockerfile": "keycloak/Dockerfile"}, "delivery_name": "keycloak-s",
-	   "verify": {"keyless": {"identity": "^https://github.com/keycloak/", "issuer": "https://issuer"}}}]}`
-	if err := os.WriteFile(file, []byte(doc), 0o644); err != nil {
+	   "verify": {"keyless": {"identity": "^https://github.com/keycloak/", "issuer": "https://issuer"}}}]}`)
+	dir := filepath.Dir(file)
+	if err := os.MkdirAll(filepath.Join(dir, "keycloak"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	cmd := Command(func() ci.Context { return &ci.Plain{} })
-	if _, _, err := fromPlan(cmd.Flags(), file, "keycloak"); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "keycloak", "Dockerfile"), []byte("FROM quay.io/keycloak/keycloak:26.0\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	for flag, want := range map[string]string{
-		"image": "true", "dockerfile": "keycloak/Dockerfile", "verify-keyless": "true",
-		"verify-identity": "^https://github.com/keycloak/", "verify-issuer": "https://issuer", "verify-key": "",
-	} {
-		if got := cmd.Flags().Lookup(flag).Value.String(); got != want {
-			t.Errorf("--%s = %q, want %q", flag, got, want)
-		}
+	t.Chdir(dir)
+	r, _ := planRequest(t, file, "keycloak")
+	if r.Import == nil || r.Tag != "26.0" {
+		t.Fatalf("import %+v, tag %s", r.Import, r.Tag)
+	}
+	if r.Import.Verifier == nil {
+		t.Error("verify: no verifier")
 	}
 }

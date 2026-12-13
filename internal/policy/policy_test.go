@@ -189,7 +189,7 @@ func TestScanFor(t *testing.T) {
 	}
 }
 
-// One finding, the most severe first, five named and the rest counted.
+// One finding, counted by severity, carrying them the most severe first.
 func TestScan_Findings(t *testing.T) {
 	s := &Scan{Service: "api", OnViolation: Warn}
 	if fs := s.Findings("img", nil); fs != nil {
@@ -204,9 +204,35 @@ func TestScan_Findings(t *testing.T) {
 	if len(fs) != 1 || fs[0].Rule != ImageScan || fs[0].OnViolation != Warn {
 		t.Fatalf("%+v", fs)
 	}
-	want := "api: img:1 has 7 known vulnerabilities (1 CRITICAL, 6 HIGH): CVE-C (openssl 3.0.1, fixed in 3.0.2), CVE-H0 (p 1, no fix yet)"
-	if !strings.HasPrefix(fs[0].Message, want) || !strings.HasSuffix(fs[0].Message, "and 2 more") {
+	if want := "api: img:1 has 7 known vulnerabilities (1 CRITICAL, 6 HIGH)"; fs[0].Message != want {
 		t.Errorf("message:\n%s", fs[0].Message)
+	}
+	if v := fs[0].Vulnerabilities; len(v) != 7 || v[0].ID != "CVE-C" || v[1].ID != "CVE-H0" {
+		t.Errorf("vulnerabilities %+v", v)
+	}
+}
+
+// The summary is a line a finding, and a table of a scan's
+// vulnerabilities, linked to their advisories, the cells escaped.
+func TestSummary(t *testing.T) {
+	if Summary(nil) != "" {
+		t.Error("no findings: a summary")
+	}
+	vs := []Vulnerability{{ID: "CVE-1", URL: "https://avd.example/cve-1", Package: "a|b", Installed: "1", Fixed: "2", Severity: "CRITICAL"},
+		{ID: "CVE-2", Package: "c", Installed: "3", Severity: "HIGH"}}
+	got := Summary([]Finding{{Rule: ImageScan, OnViolation: Warn, Message: "api: img has 2", Vulnerabilities: vs},
+		{Rule: Signing, OnViolation: Deny, Message: "api: unsigned"}})
+	for _, want := range []string{"### Policy", "⚠️ `image_scan` api: img has 2",
+		"| Severity | Vulnerability | Package | Installed | Fixed in |",
+		"| CRITICAL | [CVE-1](https://avd.example/cve-1) | a\\|b | 1 | 2 |", "| HIGH | CVE-2 | c | 3 | no fix yet |",
+		"❌ `signing` api: unsigned"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("no %q in\n%s", want, got)
+		}
+	}
+	many := make([]Vulnerability, listed+3)
+	if got := Summary([]Finding{{Rule: ImageScan, Vulnerabilities: many}}); !strings.Contains(got, "and 3 more.") {
+		t.Errorf("not capped:\n%s", got)
 	}
 }
 

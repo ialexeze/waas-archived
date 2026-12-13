@@ -13,8 +13,8 @@ inputs:
     description: "WaaS's settings, waas.yaml, or a directory holding one. Empty: the repository's, at its root, when there is one"
     required: false
     default: ''
-  gitops_repo:
-    description: "The GitOps repository, owner/name or a git URL, over waas.yaml's and the plan's"
+  set:
+    description: "Settings over waas.yaml's, one path=value a line, as waas --set takes them, such as gitops.repo=acme/gitops"
     required: false
     default: ''
   jig_version:
@@ -91,13 +91,17 @@ runs:
       env:
         SERVICE: ${{ inputs.service }}
         FILE: ${{ inputs.file }}
-        GITOPS_REPO: ${{ inputs.gitops_repo }}
+        SET: ${{ inputs.set }}
         WAAS_GITHUB_TOKEN: ${{ github.token }}
         # Read only with waas.yaml's deliver.packages.github.
         WAAS_PACKAGE_TOKEN: ${{ github.token }}
       run: |
         set -euo pipefail
-        waas deliver -f "$FILE" --gitops-repo "$GITOPS_REPO" --plan "$RUNNER_TEMP/waas-plan/plan.json" --service "$SERVICE" \
+        sets=()
+        while IFS= read -r line; do
+          [ -n "$line" ] && sets+=(--set "$line")
+        done <<< "$SET"
+        waas deliver -f "$FILE" "${sets[@]}" --plan "$RUNNER_TEMP/waas-plan/plan.json" --service "$SERVICE" \
           --result "$RUNNER_TEMP/waas-result/result.json"
 
     - name: Keep the result

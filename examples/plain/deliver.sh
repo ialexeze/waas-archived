@@ -31,15 +31,16 @@ trap 'rm -rf "$work"' EXIT
 # services file from the GitOps repository (the repository's own, else its
 # entries in the catalog), its values read, the pushes checked. Only what
 # changes delivers.
-waas plan --services-from gitops --services-dir services --catalog services \
-  --gitops-repo "$GITOPS_REPO" --gitops-host "$host" --git-user "$user" > "$work/plan.json"
+# Its settings are waas.yaml's, here given with --set instead.
+set -- --set services.from=gitops --set services.dir=services --set services.catalog=services \
+  --set gitops.repo="$GITOPS_REPO" --set gitops.host="$host" --set gitops.user="$user"
+waas plan "$@" > "$work/plan.json"
 
 # One delivery per service that changes; each records itself and writes its
 # result, and a failure doesn't stop the others.
 status=0
 for service in $(jq -r '.services[] | select(.action != "unchanged") | .name' "$work/plan.json"); do
-  waas deliver --plan "$work/plan.json" --service "$service" --gitops-repo "$GITOPS_REPO" \
-    --gitops-host "$host" --git-user "$user" --result "$work/results/$service.json" || status=1
+  waas deliver "$@" --plan "$work/plan.json" --service "$service" --result "$work/results/$service.json" || status=1
 done
 
 # One notice for the run, when something changed or failed.

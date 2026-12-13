@@ -21,12 +21,14 @@ It all runs in your CI, where the code lives: no servers to run, no access to yo
 WaaS is one program, the `waas` CLI, and delivering is two commands, or three:
 
 ```console
-waas plan --services-from gitops --gitops-repo acme/gitops -o plan.json
-waas deliver --plan plan.json --service api --gitops-repo acme/gitops --result results/api.json
-waas notify --results results                                                                     # optional
+waas plan -o plan.json
+waas deliver --plan plan.json --service api --result results/api.json
+waas notify --results results                                           # optional
 ```
 
 Each command hands the next a file, so each can run in its own job, on its own machine: `plan` writes `plan.json`; each `deliver`, one per service, reads it and writes its result into `results/`; `notify` reads `results/` and sends one notice for the run.
+
+Flags are only for the run. Where the GitOps repository is, the registry, signing and the rest are settings, in `waas.yaml`, or given with `--set` (`--set gitops.repo=acme/gitops`).
 
 <p align="center">
   <img src="./assets/flow.svg" alt="Plan, then Deliver, then optionally Notify" width="720" />
@@ -123,8 +125,9 @@ jobs:
   deliver:
     uses: rollwright/waas/.github/workflows/delivery.yml@v0
     with:
-      gitops_repo: acme/gitops       # or the repository's waas.yaml: gitops: { repo: acme/gitops }
-      services_from: gitops
+      set: |                         # or the repository's waas.yaml: gitops: { repo: acme/gitops }
+        gitops.repo=acme/gitops
+        services.from=gitops
       registry: ghcr.io              # docker signs in here with the job's token
     permissions:
       id-token: write                # keyless signing, the WaaS UI
@@ -161,9 +164,10 @@ A push to `dev` or `main` runs `waas-plan`, then a child pipeline with a `delive
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/rollwright/waas/v0/install.sh | sh
-waas plan --services-from gitops --gitops-repo acme/gitops --output plan.json
+set -- --set gitops.repo=acme/gitops --set services.from=gitops   # or in waas.yaml
+waas plan "$@" --output plan.json
 for service in $(jq -r '.services[] | select(.action != "unchanged") | .name' plan.json); do
-  waas deliver --plan plan.json --service "$service" --gitops-repo acme/gitops --result "results/$service.json"
+  waas deliver "$@" --plan plan.json --service "$service" --result "results/$service.json"
 done
 waas notify --results results
 ```
@@ -185,13 +189,13 @@ WaaS uses Docker's sign-in and nothing else: `docker login`, or a credential hel
 The pipelines only call `waas`, so you can run the same steps yourself:
 
 ```console
-waas validate --services-file services/services                                  # everything wrong with the file, at once
-waas plan --branch main --merged=false --services-file services/shop --offline   # would a direct push to main deliver?
-waas plan --branch dev --services-file services/shop --gitops-dir ../gitops      # what a push to dev would change
-waas deliver --plan plan.json --service api --gitops-dir ../gitops               # against a local checkout
+waas validate services/services                                                     # everything wrong with the file, at once
+waas plan --branch main --merged=false --set services.file=services/shop --offline  # would a direct push to main deliver?
+waas plan --branch dev --set services.file=services/shop --gitops-dir ../gitops     # what a push to dev would change
+waas deliver --plan plan.json --service api --gitops-dir ../gitops                  # against a local checkout
 ```
 
-`waas validate` lists everything wrong with a services file and `waas.yaml` at once. [The CLI reference](docs/reference/cli.md) has every command and flag.
+`waas validate` lists everything wrong with a services file and `waas.yaml` at once. [The CLI reference](docs/reference/cli.md) has every command, flag and `--set`.
 
 Install it with `curl -fsSL https://raw.githubusercontent.com/rollwright/waas/v0/install.sh | sh` (verified; it needs curl and cosign), or download it from the [releases](https://github.com/rollwright/waas/releases).
 

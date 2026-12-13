@@ -28,14 +28,6 @@ type Verify struct {
 	Identity, Issuer string
 }
 
-// OrNil is v, or nil when it asks for no check.
-func (v Verify) OrNil() *Verify {
-	if v == (Verify{}) {
-		return nil
-	}
-	return &v
-}
-
 // Verify is e's verify; nil when it has none.
 func (e Entry) Verify() *Verify {
 	o, ok := e.fields().Object("verify", "an object")

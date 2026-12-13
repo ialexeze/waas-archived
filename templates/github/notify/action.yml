@@ -12,8 +12,8 @@ inputs:
     description: "How the deliveries ended: the deliver job's result"
     required: false
     default: ''
-  mention:
-    description: "Who the notice calls: @channel, @here, a Slack user or group id. Empty: waas.yaml's notify.mention, else no one"
+  set:
+    description: "Settings over waas.yaml's, one path=value a line, as waas --set takes them, such as gitops.repo=acme/gitops"
     required: false
     default: ''
 
@@ -44,5 +44,11 @@ runs:
       env:
         SLACK_WEBHOOK_URL: ${{ inputs.webhook_url }}
         STATUS: ${{ inputs.status }}
-        MENTION: ${{ inputs.mention }}
-      run: waas notify --kind workload --status "$STATUS" --mention "$MENTION" --results "$RUNNER_TEMP/waas-results"
+        SET: ${{ inputs.set }}
+      run: |
+        set -euo pipefail
+        sets=()
+        while IFS= read -r line; do
+          [ -n "$line" ] && sets+=(--set "$line")
+        done <<< "$SET"
+        waas notify "${sets[@]}" --kind workload --status "$STATUS" --results "$RUNNER_TEMP/waas-results"

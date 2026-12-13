@@ -18,52 +18,54 @@ It is YAML or JSON (`waas.yaml`, `waas.yml` or `waas.json`; more than one of the
 
 ## Where it is read
 
-Each field stands for a flag of `plan`, `deliver` or `notify`, and fills that flag when it isn't given, as jig's own file does: `waas plan` and `waas deliver` read what they need from it, and a flag overrides it when you want to. In order, the first that says wins:
+`plan`, `deliver` and `notify` read what they need from it. Any field can be given on the command line too, with `--set path=value` ([the CLI](cli.md#settings--f-and---set)). In order, the first that says wins:
 
-1. **The flag.** A flag given empty (`--services-dir ''`) counts as not given, so a CI can pass every setting it has, set or not.
+1. **`--set`**, the last given winning.
 2. **The repository's `waas.yaml`:** the one `-f` names (the file, or a directory holding one), else the one in the working directory. Paths in it are from its own directory.
 3. **The GitOps repository's `waas.yaml`,** at its root: the platform's settings, once, for every repository delivering through it. `plan` reads it when it checks the GitOps repository out, and the plan carries it to `deliver --plan`.
-4. **The environment** (`$ARTIFACT_REGISTRY` for `registry`), then the flag's default.
+4. **The default:** the environment (`$ARTIFACT_REGISTRY` for `registry`), else the table's.
 
-The GitOps repository's file can't set what is needed to read it, or what is read without it: `repository`, `plan`, `gitops.repo`, `gitops.host`, `gitops.ref` and `gitops.user`, `services.from`, and `notify`. Set them in the repository's file, or with their flags; the workflows' inputs pass them.
+Objects merge field by field: `--set deliver.signing.sbom=false` changes that one field, and the rest of `deliver.signing` comes from the files.
+
+The GitOps repository's file can't set what is needed to read it, or what is read without it: `repository`, `plan`, `gitops.repo`, `gitops.host`, `gitops.ref` and `gitops.user`, `services.from`, and `notify`. Set them in the repository's file, or with `--set`; the workflows' `set` input passes them.
 
 ## Fields
 
-| Field | Flag | Default | What it is |
-|---|---|---|---|
-| `repository.name` | `--repository` | the CI's | the repository delivering, as the catalog names it |
-| `repository.monorepo` | `--monorepo` | `true` | `false`: the repository delivers one service, `repository.service` |
-| `repository.service` | `--service` | the repository's name | the service a polyrepo delivers as |
-| `plan` | `plan --output`, `deliver --plan` | stdout | the plan's file: `plan` writes it, `deliver` reads it |
-| `gitlab.pipeline` | `--gitlab-pipeline` | | in GitLab CI/CD, the child pipeline `plan` writes |
-| `gitlab.include` | `--gitlab-include` | `$WAAS_GITLAB_INCLUDE` | the files it includes, defining `.waas-deliver` and `.waas-notify`: URLs, or GitLab include entries as JSON |
-| `gitops.repo` | `--gitops-repo` | | the GitOps repository: owner/name, or a git URL or path |
-| `gitops.host` | `--gitops-host` | `$CI_SERVER_HOST` in GitLab CI/CD, else `github.com` | the host of an owner/name `repo` |
-| `gitops.ref` | `--git-ref` | `main` | its branch |
-| `gitops.user` | `--git-user` | `oauth2` in GitLab CI/CD, else `x-access-token` | the user `$GIT_TOKEN` goes with |
-| `gitops.author.name`, `.email` | `--author-name`, `--author-email` | `waas`, `waas@users.noreply.github.com` | who a delivery's commit is by |
-| `gitops.attempts` | `--attempts` | `3` | how many times a delivery tries its push |
-| `services.from` | `--services-from` | `repository` | where the services file is: `repository` (this one) or `gitops` |
-| `services.dir` | `--services-dir` | the root | its directory there |
-| `services.file` | `--services-file` | the repository's name | the repository's own services file |
-| `services.catalog` | `--catalog` | none | the catalog a repository without its own file is looked up in |
-| `registry` | `--registry` | `$ARTIFACT_REGISTRY` | where images go, registry/path |
-| `deliver.promote` | `--promote` | `true` | `false` always builds, never promotes |
-| `deliver.compare` | `--compare` | `github` in GitHub Actions, else `git` | how commits are compared for promotion |
-| `deliver.packages.github` | `--github-packages` | `false` | builds read GitHub Packages with `$WAAS_PACKAGE_TOKEN` |
-| `deliver.packages.nuget_sources` | `--nuget-source` | | the `nuget.config` sources given those credentials |
-| `deliver.packages.user` | `--package-user` | `github` | the user for them |
-| `deliver.signing.key` | `--signing-key` | | sign with this cosign key reference ([Signing](#signing)) |
-| `deliver.signing.keyless.enabled` | `--signing-keyless` | `false` | sign keyless, with the CI's OIDC identity |
-| `deliver.signing.keyless.identity`, `.issuer` | `--signing-identity`, `--signing-issuer` | any of the repository's GitHub workflows, GitHub Actions' | whose keyless signatures a promotion trusts |
-| `deliver.signing.sbom` | `--sbom` | `true` | `false` signs without attesting each image's SBOM |
-| `notify.mention` | `--mention` | | who a notice calls: `@channel`, `@here`, or a Slack id |
-| `notify.always` | `--always` | `false` | notify even when nothing changed and nothing failed |
-| `dashboards.gitops.name`, `.url` | `--gitops-dashboard-name`, `--gitops-dashboard` | | the GitOps controller's link to the delivery's app ([Dashboards](#dashboards)) |
-| `dashboards.deliveries.waas.url` | `--waas-url` | | the WaaS UI: deliveries are recorded and linked there |
-| `dashboards.deliveries.custom.name`, `.url`, `.service_link` | `--deliveries-name`, `--deliveries-url`, `--deliveries-link` | | a system of your own deliveries are recorded to, instead |
+| Field | Default | What it is |
+|---|---|---|
+| `repository.name` | the CI's | the repository delivering, as the catalog names it |
+| `repository.monorepo` | `true` | `false`: the repository delivers one service, `repository.service` |
+| `repository.service` | the repository's name | the service a polyrepo delivers as |
+| `plan` | stdout | the plan's file: `plan` writes it, `deliver` reads it |
+| `gitlab.pipeline` | | in GitLab CI/CD, the child pipeline `plan` writes |
+| `gitlab.include` | `$WAAS_GITLAB_INCLUDE` | the files it includes, defining `.waas-deliver` and `.waas-notify`: URLs, or GitLab include entries as JSON |
+| `gitops.repo` | | the GitOps repository: owner/name, or a git URL or path |
+| `gitops.host` | `$CI_SERVER_HOST` in GitLab CI/CD, else `github.com` | the host of an owner/name `repo` |
+| `gitops.ref` | `main` | its branch |
+| `gitops.user` | `oauth2` in GitLab CI/CD, else `x-access-token` | the user `$GIT_TOKEN` goes with |
+| `gitops.author.name`, `.email` | `waas`, `waas@users.noreply.github.com` | who a delivery's commit is by |
+| `gitops.attempts` | `3` | how many times a delivery tries its push |
+| `services.from` | `repository` | where the services file is: `repository` (this one) or `gitops` |
+| `services.dir` | the root | its directory there |
+| `services.file` | the repository's name | the repository's own services file |
+| `services.catalog` | none | the catalog a repository without its own file is looked up in |
+| `registry` | `$ARTIFACT_REGISTRY` | where images go, registry/path |
+| `deliver.promote` | `true` | `false` always builds, never promotes |
+| `deliver.compare` | `github` in GitHub Actions, else `git` | how commits are compared for promotion |
+| `deliver.packages.github` | `false` | builds read GitHub Packages with `$WAAS_PACKAGE_TOKEN` |
+| `deliver.packages.nuget_sources` | | the `nuget.config` sources given those credentials |
+| `deliver.packages.user` | `github` | the user for them |
+| `deliver.signing.key` | | sign with this cosign key reference ([Signing](#signing)) |
+| `deliver.signing.keyless.enabled` | `false` | sign keyless, with the CI's OIDC identity |
+| `deliver.signing.keyless.identity`, `.issuer` | any of the repository's GitHub workflows, GitHub Actions' | whose keyless signatures a promotion trusts |
+| `deliver.signing.sbom` | `true` | `false` signs without attesting each image's SBOM |
+| `notify.mention` | | who a notice calls: `@channel`, `@here`, or a Slack id |
+| `notify.always` | `false` | notify even when nothing changed and nothing failed |
+| `dashboards.gitops.name`, `.url` | | the GitOps controller's link to the delivery's app ([Dashboards](#dashboards)) |
+| `dashboards.deliveries.waas.url` | | the WaaS UI: deliveries are recorded and linked there |
+| `dashboards.deliveries.custom.name`, `.url`, `.service_link` | | a system of your own deliveries are recorded to, instead |
 
-What changes run to run (the branch, the commit, the tag, which planned service `deliver` runs, `--result`) stays a flag. Secrets are never in the file: WaaS reads them from its environment, as [the environment reference](environment.md) lists.
+What changes run to run (the branch, the commit, the tag, which planned service `deliver` runs, `--result`) is a flag. Secrets are never in the file: WaaS reads them from its environment, as [the environment reference](environment.md) lists.
 
 ## Dashboards
 

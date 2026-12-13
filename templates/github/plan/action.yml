@@ -10,12 +10,8 @@ inputs:
     description: "WaaS's settings, waas.yaml, or a directory holding one. Empty: the repository's, at its root, when there is one"
     required: false
     default: ''
-  gitops_repo:
-    description: "The GitOps repository, owner/name or a git URL, over waas.yaml's: for a workflow many repositories share"
-    required: false
-    default: ''
-  services_from:
-    description: "Where the services file is, over waas.yaml's: gitops (the GitOps repository) or repository (this one)"
+  set:
+    description: "Settings over waas.yaml's, one path=value a line, as waas --set takes them, such as gitops.repo=acme/gitops"
     required: false
     default: ''
   offline:
@@ -37,7 +33,7 @@ outputs:
 runs:
   using: "composite"
   steps:
-    # The repository: its waas.yaml, and its services file with services_from
+    # The repository: its waas.yaml, and its services file with services.from
     # repository.
     - name: Checkout the repository
       uses: actions/checkout@v5
@@ -50,14 +46,16 @@ runs:
       shell: bash
       env:
         FILE: ${{ inputs.file }}
-        GITOPS_REPO: ${{ inputs.gitops_repo }}
-        SERVICES_FROM: ${{ inputs.services_from }}
+        SET: ${{ inputs.set }}
         OFFLINE: ${{ inputs.offline }}
         WAAS_GITHUB_TOKEN: ${{ github.token }}
       run: |
         set -euo pipefail
-        waas plan -f "$FILE" --gitops-repo "$GITOPS_REPO" --services-from "$SERVICES_FROM" --offline="$OFFLINE" \
-          --output "$RUNNER_TEMP/plan.json"
+        sets=()
+        while IFS= read -r line; do
+          [ -n "$line" ] && sets+=(--set "$line")
+        done <<< "$SET"
+        waas plan -f "$FILE" "${sets[@]}" --offline="$OFFLINE" --output "$RUNNER_TEMP/plan.json"
 
     - name: Keep the plan
       uses: actions/upload-artifact@v4

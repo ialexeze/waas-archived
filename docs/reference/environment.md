@@ -17,7 +17,7 @@ Signing in to the registry is the caller's, before `waas` runs: `waas` uses Dock
 
 ## The run
 
-`waas` reads the run from the CI it runs in. `--ci github|gitlab|plain` overrides the detection; flags such as `--repository` and `--branch` override the CI.
+`waas` reads the run from the CI it runs in. `--ci github|gitlab|plain` overrides the detection; `--set repository.name=…` and `--branch` override the CI.
 
 - **GitHub Actions**, detected from `GITHUB_ACTIONS`: the run from `GITHUB_*`. Each command sets the step's outputs and summary.
 - **GitLab CI/CD**, detected from `GITLAB_CI`: the run from `CI_PROJECT_NAME`, `CI_PROJECT_PATH`, `CI_COMMIT_REF_NAME`, `CI_COMMIT_SHA` and `CI_PIPELINE_IID`. Outputs go to the dotenv file `WAAS_OUTPUT` names, as `WAAS_<NAME>`. The job's OIDC token is `WAAS_ID_TOKEN`, an `id_tokens` entry. The summary goes to stderr.
@@ -28,7 +28,7 @@ Signing in to the registry is the caller's, before `waas` runs: `waas` uses Dock
 | `WAAS_GITHUB_TOKEN` | GitHub's API: whether a push merged a pull request, and comparing commits for promotion |
 | `WAAS_GITLAB_TOKEN` | GitLab's API: whether a push merged a merge request |
 | `WAAS_MERGED` | `true` or `false`: whether the push is a merged request's, instead of asking |
-| `WAAS_PACKAGE_TOKEN` | GitHub Packages, with `deliver --github-packages` |
+| `WAAS_PACKAGE_TOKEN` | GitHub Packages, with `waas.yaml`'s `deliver.packages.github` |
 | `SIGSTORE_ID_TOKEN` | keyless signing's identity outside GitHub Actions |
 | `WAAS_TRIVY_CACHE` | Trivy's cache directory, for the policy's `image_scan` and the SBOM: its vulnerability database, kept between runs |
 
@@ -65,13 +65,12 @@ The recorded delivery's link goes in the run's summary and its notice: the WaaS 
 
 ## GitHub workflow inputs
 
-The inputs of [`.github/workflows/delivery.yml`](../../.github/workflows/delivery.yml). Its secrets come with `secrets: inherit`: those above, and `REGISTRY_PASSWORD`. What WaaS does is [`waas.yaml`](waas-file.md)'s: the repository's and the GitOps repository's. The inputs left empty are that file's, else the CLI's defaults. A build reading GitHub Packages gets the job's token: grant `packages: read`.
+The inputs of [`.github/workflows/delivery.yml`](../../.github/workflows/delivery.yml). Its secrets come with `secrets: inherit`: those above, and `REGISTRY_PASSWORD`. What WaaS does is [`waas.yaml`](waas-file.md)'s: the repository's and the GitOps repository's. `set` gives a setting over the files, for a workflow many repositories share. A build reading GitHub Packages gets the job's token: grant `packages: read`.
 
 | Input | Default | What it is |
 |---|---|---|
 | `file` | the repository's, at its root | WaaS's settings: a `waas.yaml`, or a directory holding one |
-| `gitops_repo` | `waas.yaml`'s | the GitOps repository, `owner/name` or a git URL |
-| `services_from` | `waas.yaml`'s, else `repository` | where the services file is: `gitops` or `repository` |
+| `set` | none | settings over `waas.yaml`'s, one `path=value` a line, as `--set` takes them: `gitops.repo=acme/gitops` |
 | `registry` | none | the registry host docker signs in to, as `registry_username` (the actor) with `REGISTRY_PASSWORD`, else the job's token |
 | `offline` | `false` | plan from the services file alone, every service delivering |
 | `dry-run` | `false` | plan, and deliver nothing |

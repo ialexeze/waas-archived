@@ -5,6 +5,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/rollwright/waas/cmd/cli/cmdutil"
 	"github.com/rollwright/waas/cmd/cli/deliver"
 	"github.com/rollwright/waas/cmd/cli/notify"
 	"github.com/rollwright/waas/cmd/cli/plan"
@@ -36,7 +37,7 @@ func Command() *cobra.Command {
 		},
 	}
 	getCI := func() ci.Context { return a.ci }
-	cmd.PersistentFlags().StringP("file", "f", "", "WaaS's settings, waas.yaml, or a directory holding one; a flag given wins over it (default: the working directory's, when there is one)")
+	cmdutil.SettingsFlags(cmd.PersistentFlags())
 	cmd.PersistentFlags().StringVar(&a.ciName, "ci", "", "the CI this runs in: github, gitlab or plain (default: detected from GITHUB_ACTIONS and GITLAB_CI, else plain)")
 	cmd.AddCommand(
 		validateCmd(),

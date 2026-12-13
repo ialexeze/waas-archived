@@ -81,6 +81,7 @@ type report struct {
 			InstalledVersion string
 			FixedVersion     string
 			Severity         string
+			PrimaryURL       string
 		}
 	}
 }
@@ -95,7 +96,7 @@ func Parse(raw []byte) ([]policy.Vulnerability, error) {
 	for _, res := range r.Results {
 		for _, v := range res.Vulnerabilities {
 			out = append(out, policy.Vulnerability{ID: v.VulnerabilityID, Package: v.PkgName,
-				Installed: v.InstalledVersion, Fixed: v.FixedVersion, Severity: v.Severity})
+				Installed: v.InstalledVersion, Fixed: v.FixedVersion, Severity: v.Severity, URL: v.PrimaryURL})
 		}
 	}
 	return out, nil

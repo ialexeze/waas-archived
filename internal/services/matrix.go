@@ -89,7 +89,7 @@ func Resolve(r Request) (*Matrix, error) {
 		return nil, err
 	}
 	if f.Policy != nil && !r.inGitOps() {
-		return nil, fmt.Errorf("%s: policy is the platform's: only a services file in the GitOps repository may hold it (--services-from gitops)", r.shown(f.Path))
+		return nil, fmt.Errorf("%s: policy is the platform's: only a services file in the GitOps repository may hold it (services.from: gitops)", r.shown(f.Path))
 	}
 
 	m := &Matrix{Monorepo: r.Monorepo, Service: r.Service, Source: r.shown(f.Path), File: f}

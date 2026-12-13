@@ -75,7 +75,7 @@ func Preview(ctx context.Context, r Request, d Deps) (Change, error) {
 // Tag is a run's image tag: build-<run>-sha-<the commit's first 7>.
 func Tag(run, commit string) (string, error) {
 	if run == "" || len(commit) < 7 {
-		return "", errors.New("no run number or commit to make the tag from: give --tag")
+		return "", errors.New("no run number or commit to make the tag from: outside a CI, set $WAAS_RUN and $WAAS_COMMIT, or plan with --tag")
 	}
 	return "build-" + run + "-sha-" + commit[:7], nil
 }

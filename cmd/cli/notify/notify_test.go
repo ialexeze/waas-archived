@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/rollwright/waas/cmd/cli/cmdutil"
 	"github.com/rollwright/waas/internal/ci"
 	"github.com/rollwright/waas/internal/notify"
 )
@@ -38,6 +39,7 @@ func run(t *testing.T, args ...string) (outputs, log string, err error) {
 	}}
 	var out bytes.Buffer
 	cmd := Command(func() ci.Context { return gh })
+	cmdutil.SettingsFlags(cmd.Flags())
 	cmd.SetArgs(args)
 	cmd.SetOut(&out)
 	cmd.SetErr(&out)
@@ -54,7 +56,7 @@ func text(m map[string]any) string {
 func TestNotify_One(t *testing.T) {
 	srv, got := slack(t)
 	t.Setenv("SLACK_WEBHOOK_URL", srv.URL)
-	outs, log, err := run(t, "--kind", "image-security-scan", "--status", "failure", "--mention", "@here")
+	outs, log, err := run(t, "--kind", "image-security-scan", "--status", "failure", "--set", "notify.mention=@here")
 	if err != nil || len(*got) != 1 || !strings.Contains(outs, "notification_sent<<") || !strings.Contains(outs, "\ntrue\n") {
 		t.Fatalf("%v %s %s %v", err, outs, log, *got)
 	}
@@ -77,7 +79,8 @@ func TestNotify_Results(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	_, log, err := run(t, "--kind", "workload", "--results", dir, "--status", "success", "--webhook", srv.URL)
+	t.Setenv("SLACK_WEBHOOK_URL", srv.URL)
+	_, log, err := run(t, "--kind", "workload", "--results", dir, "--status", "success")
 	if err != nil || len(*got) != 1 {
 		t.Fatalf("%v %s", err, log)
 	}
@@ -91,12 +94,12 @@ func TestNotify_Results(t *testing.T) {
 	// Nothing changed and nothing failed: no notice, unless --always.
 	same := t.TempDir()
 	_ = notify.Result{Service: "web-staging", Environment: "staging", Outcome: "unchanged", Status: "success"}.Write(filepath.Join(same, "r.json"))
-	outs, _, err := run(t, "--kind", "workload", "--results", same, "--status", "success", "--webhook", srv.URL)
+	outs, _, err := run(t, "--kind", "workload", "--results", same, "--status", "success")
 	if err != nil || len(*got) != 1 || !strings.Contains(outs, "\nfalse\n") {
 		t.Fatalf("quiet run sent: %v %s", err, outs)
 	}
 	// A service expected without a result failed before writing one.
-	if _, _, err := run(t, "--kind", "workload", "--results", same, "--expect", "web-staging,api-staging", "--webhook", srv.URL); err != nil || len(*got) != 2 {
+	if _, _, err := run(t, "--kind", "workload", "--results", same, "--expect", "web-staging,api-staging"); err != nil || len(*got) != 2 {
 		t.Fatalf("expect: %v", err)
 	}
 	if s := text((*got)[1]); !strings.Contains(s, "❌ Delivery failed") || !strings.Contains(s, "• api-staging: ❌ failed") {
@@ -104,7 +107,7 @@ func TestNotify_Results(t *testing.T) {
 	}
 	*got = (*got)[:1]
 	// The job failed though its results didn't say so: a delivery failed early.
-	if _, _, err := run(t, "--kind", "workload", "--results", same, "--status", "failure", "--webhook", srv.URL); err != nil || len(*got) != 2 {
+	if _, _, err := run(t, "--kind", "workload", "--results", same, "--status", "failure"); err != nil || len(*got) != 2 {
 		t.Fatalf("job failure: %v", err)
 	}
 	if !strings.Contains(text((*got)[1]), "❌ Delivery failed") {

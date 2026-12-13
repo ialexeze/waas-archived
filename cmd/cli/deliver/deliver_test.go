@@ -13,7 +13,9 @@ import (
 	"testing"
 
 	ggcr "github.com/google/go-containerregistry/pkg/registry"
+	"github.com/spf13/cobra"
 
+	"github.com/rollwright/waas/cmd/cli/cmdutil"
 	"github.com/rollwright/waas/internal/ci"
 	"github.com/rollwright/waas/internal/command"
 	"github.com/rollwright/waas/internal/notify"
@@ -53,20 +55,43 @@ func gitopsOrigin(t *testing.T, tag string) string {
 	return origin
 }
 
-// deliver runs waas deliver as GitHub Actions run 12 of commit 0bf6e22…,
-// returning its outputs file and log.
-func deliver(t *testing.T, args ...string) (string, string, error) {
-	t.Helper()
-	outFile := filepath.Join(t.TempDir(), "out")
-	gh := ci.GitHub{Getenv: func(k string) string {
+// gh is GitHub Actions run 12 of commit 0bf6e22…, its outputs written to
+// outFile.
+func gh(outFile string) ci.GitHub {
+	return ci.GitHub{Getenv: func(k string) string {
 		return map[string]string{
 			"GITHUB_RUN_NUMBER": "12", "GITHUB_SHA": "0bf6e22aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "GITHUB_REPOSITORY": "acme/api",
 			"GITHUB_OUTPUT": outFile, "GITHUB_STEP_SUMMARY": filepath.Join(filepath.Dir(outFile), "summary"),
 		}[k]
 	}}
+}
+
+// apiEntry is a plan's api, delivering as api-staging.
+const apiEntry = `{"name": "api", "delivery_name": "api-staging", "project": {"type": "generic"}}`
+
+// deliver runs waas deliver of apiEntry in a staging plan; see deliverEntry.
+func deliver(t *testing.T, args ...string) (string, string, error) {
+	t.Helper()
+	return deliverEntry(t, apiEntry, args...)
+}
+
+// newCmd is waas deliver with the settings flags root gives it, in c.
+func newCmd(c ci.Context) *cobra.Command {
+	cmd := Command(func() ci.Context { return c })
+	cmdutil.SettingsFlags(cmd.Flags())
+	return cmd
+}
+
+// deliverEntry runs waas deliver of entry, the api in a staging plan, to
+// the registry reg.example/p, as GitHub Actions run 12 of commit
+// 0bf6e22…, returning its outputs file and log.
+func deliverEntry(t *testing.T, entry string, args ...string) (string, string, error) {
+	t.Helper()
+	outFile := filepath.Join(t.TempDir(), "out")
+	file := writePlan(t, `{"deliver": true, "name": "staging", "branch": "dev", "domain": "staging", "services": [`+entry+`]}`)
 	var log bytes.Buffer
-	cmd := Command(func() ci.Context { return gh })
-	cmd.SetArgs(append([]string{"--deliver-as", "api-staging", "--environment", "staging", "--registry", "reg.example/p"}, args...))
+	cmd := newCmd(gh(outFile))
+	cmd.SetArgs(append([]string{"--plan", file, "--service", "api", "--set", "registry=reg.example/p"}, args...))
 	cmd.SetOut(&log)
 	cmd.SetErr(&log)
 	err := cmd.Execute()
@@ -88,13 +113,13 @@ func TestDeliver_Unchanged(t *testing.T) {
 	origin := gitopsOrigin(t, "build-12-sha-0bf6e22")
 
 	// The values hold this run's tag: a re-run stops, unchanged.
-	out, log, err := deliver(t, "--gitops-repo", origin)
+	out, log, err := deliver(t, "--set", "gitops.repo="+origin)
 	if err != nil || output(out, "outcome") != "unchanged" || output(out, "no-changes") != "true" || output(out, "status") != "success" {
 		t.Errorf("re-run: %v\n%s\n%s", err, out, log)
 	}
 	// Failing, the outputs and the result still say so.
 	result := filepath.Join(t.TempDir(), "result.json")
-	out, _, err = deliver(t, "--gitops-repo", filepath.Join(t.TempDir(), "nope.git"), "--result", result)
+	out, _, err = deliver(t, "--set", "gitops.repo="+filepath.Join(t.TempDir(), "nope.git"), "--result", result)
 	if err == nil || output(out, "status") != "failure" {
 		t.Errorf("no repository: %v\n%s", err, out)
 	}
@@ -102,15 +127,13 @@ func TestDeliver_Unchanged(t *testing.T) {
 		!reflect.DeepEqual(rs[0], notify.Result{Service: "api-staging", Environment: "staging", Status: "failure", Tag: "build-12-sha-0bf6e22"}) {
 		t.Errorf("result: %+v %v", rs, rerr)
 	}
-	for _, args := range [][]string{{"--gitops", "not json", "--gitops-dir", "."}, {"--gitops-dir", ".", "--registry", ""}} {
-		if _, _, err := deliver(t, args...); err == nil {
-			t.Errorf("%v: no error", args)
-		}
+	if _, _, err := deliverEntry(t, `{"name": "api", "delivery_name": "api-staging", "gitops": "not a target"}`, "--gitops-dir", "."); err == nil {
+		t.Error("a plan's gitops that isn't a target: no error")
 	}
 }
 
-// A delivery records itself where --deliveries-url says (waas.yaml's
-// dashboards.deliveries.custom): a failure is recorded, an unchanged run
+// A delivery records itself where waas.yaml's dashboards.deliveries.custom
+// says: a failure is recorded, an unchanged run
 // isn't.
 func TestDeliver_Records(t *testing.T) {
 	var posts []string
@@ -123,10 +146,10 @@ func TestDeliver_Records(t *testing.T) {
 	t.Setenv("WAAS_API_KEY", "k")
 
 	origin := gitopsOrigin(t, "build-12-sha-0bf6e22")
-	if _, log, err := deliver(t, "--gitops-repo", origin, "--deliveries-url", srv.URL); err != nil || len(posts) != 0 {
+	if _, log, err := deliver(t, "--set", "gitops.repo="+origin, "--set", "dashboards.deliveries.custom.url="+srv.URL); err != nil || len(posts) != 0 {
 		t.Errorf("unchanged: %v, posts %q\n%s", err, posts, log)
 	}
-	if _, _, err := deliver(t, "--gitops-repo", filepath.Join(t.TempDir(), "nope.git"), "--deliveries-url", srv.URL); err == nil {
+	if _, _, err := deliver(t, "--set", "gitops.repo="+filepath.Join(t.TempDir(), "nope.git"), "--set", "dashboards.deliveries.custom.url="+srv.URL); err == nil {
 		t.Fatal("no repository: no error")
 	}
 	if len(posts) != 1 || !strings.HasPrefix(posts[0], "Bearer k ") || !strings.Contains(posts[0], `"status":"failure"`) ||
@@ -153,8 +176,8 @@ func TestDeliver_Built(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(app, "note"), []byte("hi"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	out, log, err := deliver(t, "--gitops-repo", origin, "--registry", host+"/shop", "--insecure",
-		"--dockerfile", filepath.Join(app, "Dockerfile"), "--context", app, "--root", app)
+	entry := `{"name": "api", "delivery_name": "api-staging", "build": {"dockerfile": "` + filepath.Join(app, "Dockerfile") + `", "context": "` + app + `"}}`
+	out, log, err := deliverEntry(t, entry, "--set", "gitops.repo="+origin, "--set", "registry="+host+"/shop", "--insecure")
 	if err != nil {
 		t.Fatalf("%v\n%s", err, log)
 	}

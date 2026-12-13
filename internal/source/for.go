@@ -25,5 +25,5 @@ func For(c ci.Context, how, slug, token, api string) (Compare, error) {
 	case "git":
 		return Git{Dir: "."}, nil
 	}
-	return nil, fmt.Errorf("--compare %q: use github or git", how)
+	return nil, fmt.Errorf("deliver.compare %q: use github or git", how)
 }

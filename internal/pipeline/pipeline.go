@@ -21,7 +21,7 @@ import (
 func GitLab(p services.Plan, includes []string) (string, error) {
 	q := func(s string) string { b, _ := json.Marshal(s); return string(b) }
 	var b strings.Builder
-	b.WriteString("# The deliveries of a plan, one job per service: written by waas plan --gitlab-pipeline.\n")
+	b.WriteString("# The deliveries of a plan, one job per service: written by waas plan, as waas.yaml's gitlab.pipeline says.\n")
 	if !p.Deliver || len(p.Work()) == 0 {
 		why := "no environment takes the branch " + p.Branch
 		switch {
@@ -39,14 +39,14 @@ func GitLab(p services.Plan, includes []string) (string, error) {
 		}
 	}
 	if len(includes) == 0 {
-		return "", fmt.Errorf("a GitLab pipeline needs the files defining .waas-deliver and .waas-notify to include: --gitlab-include, gitlab.include in waas.yaml, or $%s", env.GitLabInclude)
+		return "", fmt.Errorf("a GitLab pipeline needs the files defining .waas-deliver and .waas-notify to include: gitlab.include in waas.yaml, or $%s", env.GitLabInclude)
 	}
 	b.WriteString("include:\n")
 	for _, inc := range includes {
 		if strings.HasPrefix(strings.TrimSpace(inc), "{") {
 			var entry map[string]any
 			if err := json.Unmarshal([]byte(inc), &entry); err != nil {
-				return "", fmt.Errorf("--gitlab-include %s: %w", inc, err)
+				return "", fmt.Errorf("gitlab.include %s: %w", inc, err)
 			}
 			fmt.Fprintf(&b, "  - %s\n", inc)
 			continue

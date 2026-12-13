@@ -3,19 +3,17 @@ package deliver
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"strconv"
-	"strings"
-	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/rollwright/waas/cmd/cli/cmdutil"
 	"github.com/rollwright/waas/internal/build"
 	"github.com/rollwright/waas/internal/ci"
+	"github.com/rollwright/waas/internal/config"
 	"github.com/rollwright/waas/internal/dashboard"
 	dl "github.com/rollwright/waas/internal/deliver"
 	"github.com/rollwright/waas/internal/env"
@@ -31,29 +29,14 @@ import (
 	"github.com/rollwright/waas/internal/tests"
 )
 
-// flags are waas deliver's settings.
+// flags are waas deliver's run.
 type flags struct {
-	r                                dl.Request
-	project                          projectFlags
-	promote, write                   bool
-	target, registry, testList, jig  string
-	repo, host, dir, user            string
-	author                           gitops.Author
-	fromService, fromEnv, fromTarget string
-	compare                          string
-	buildArgs                        []string
-	signing                          cmdutil.Signing
-	image                            bool
-	verify                           services.Verify
-	ghRepo                           string
+	plan, service, result, gitopsDir string
 	insecure                         bool
-	gitopsDashboard, gitopsName      string
-	deliveries                       metrics.Settings
-	result                           string
-	plan, planService                string
-	serviceType                      string
-	preflight                        bool
-	planned                          string
+	// r is the delivery, from the plan.
+	r dl.Request
+	// serviceType is the service's, for the result's record.
+	serviceType string
 	// findings are the plan's policy findings of the service.
 	findings []policy.Finding
 }
@@ -63,18 +46,19 @@ func Command(getCI func() ci.Context) *cobra.Command {
 	var f flags
 	cmd := &cobra.Command{
 		Use:   "deliver",
-		Short: "deliver one service: promote or build, sign, and write it to the GitOps repository",
+		Short: "deliver one service of a plan: promote or build, sign, and write it to the GitOps repository",
 		Long: `Delivers one service of a plan: promotes or builds its image, tests it,
-pushes and signs it, then writes it to the GitOps repository; with
---write=false, it stops once the image is pushed and signed.`,
-		Example: `  waas deliver --plan plan.json --service api --gitops-repo acme/gitops --result results/api.json`,
+pushes and signs it, then writes it to the GitOps repository; for a service
+with write: false, it stops once the image is pushed and signed.`,
+		Example: `  waas deliver --plan plan.json --service api --result results/api.json`,
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c := getCI()
-			if err := cmdutil.ApplyConfig(cmd); err != nil {
+			l, err := cmdutil.Layers(cmd)
+			if err != nil {
 				return err
 			}
-			res, err := run(cmd, c, &f)
+			res, s, err := run(cmd, c, &f, l)
 			status := "success"
 			if err != nil {
 				status = "failure"
@@ -102,11 +86,13 @@ pushes and signs it, then writes it to the GitOps repository; with
 			r := notify.Result{Service: f.r.Service, Environment: f.r.Environment, Outcome: string(res.Outcome), Status: status,
 				Image: res.Shown, Tag: tag, Duration: int(res.Duration.Seconds()), ServiceType: f.serviceType,
 				PolicyWarnings: policy.Count(append(f.findings, res.Findings...), policy.Warn)}
-			if l, ok := dashboard.Live(f.gitopsName, f.gitopsDashboard, f.r.Environment, res.File, f.r.Service); ok {
-				r.Links = append(r.Links, l)
+			if d := s.Dashboards; d != nil && d.GitOps != nil {
+				if l, ok := dashboard.Live(d.GitOps.Name, d.GitOps.URL, f.r.Environment, res.File, f.r.Service); ok {
+					r.Links = append(r.Links, l)
+				}
 			}
 			if res.Outcome.Recorded() {
-				if l, ok := record(cmd, c, f.deliveries, r); ok {
+				if l, ok := record(cmd, c, metrics.From(s.Dashboards), r); ok {
 					r.Links = append(r.Links, l)
 				}
 			}
@@ -121,13 +107,18 @@ pushes and signs it, then writes it to the GitOps repository; with
 				}
 			}
 			if err != nil {
-				return failure(c, "Deliver of "+f.r.Service, err, r.Links)
+				return failure(c, "Deliver of "+or(f.r.Service, f.service), err, r.Links)
 			}
 			return c.Summary(dl.Summary(dl.Row{Service: f.r.Service, Environment: f.r.Environment, Image: res.Shown,
 				Commit: f.r.Commit, Result: res.How, File: res.File, Links: r.Links}))
 		},
 	}
-	f.bind(cmd)
+	fs := cmd.Flags()
+	fs.StringVar(&f.plan, "plan", "", "the plan file, as waas plan writes it (default: waas.yaml's plan)")
+	fs.StringVar(&f.service, "service", "", "the service's name in the plan")
+	fs.StringVar(&f.result, "result", "", "write how the delivery ended to this file, as JSON, for waas notify --results")
+	fs.StringVar(&f.gitopsDir, "gitops-dir", "", "a checkout of the GitOps repository, instead of cloning gitops.repo")
+	fs.BoolVar(&f.insecure, "insecure", false, "allow plain HTTP, for a local registry")
 	return cmd
 }
 
@@ -152,205 +143,76 @@ func record(cmd *cobra.Command, c ci.Context, s metrics.Settings, r notify.Resul
 	return dashboard.Link{}, false
 }
 
-func (f *flags) bind(cmd *cobra.Command) {
-	f.project.Bind(cmd.Flags())
-	fs := cmd.Flags()
-	fs.StringVar(&f.r.Service, "deliver-as", "", "what the service delivers as, such as api-staging: its values key and its image's name (default with --plan: the plan's)")
-	fs.StringVar(&f.target, "gitops", "", `where the image is written, as JSON, the "gitops" waas plan gives the service (default: the tag at services.<deliver-as>.tag under environment/<environment>)`)
-	fs.StringVar(&f.registry, "registry", "", "where images go, registry/path: the image is <registry>/<deliver-as> (default: $ARTIFACT_REGISTRY)")
-	fs.StringVar(&f.r.Tag, "tag", "", "this run's image tag (default: build-<run>-sha-<commit>)")
-	fs.StringVar(&f.r.Commit, "commit", "", "the commit delivered (default: the CI's)")
-	fs.StringVar(&f.repo, "gitops-repo", "", "the GitOps repository to clone: owner/name, or a git URL or path; $GIT_TOKEN signs in")
-	fs.StringVar(&f.host, "gitops-host", "", "the host of an owner/name --gitops-repo (default: the CI's: GitLab's server in GitLab CI/CD, else github.com)")
-	fs.StringVar(&f.dir, "gitops-dir", "", "a checkout of the GitOps repository, instead of cloning one")
-	fs.StringVar(&f.user, "git-user", "", "the user $GIT_TOKEN goes with (default: the CI's: oauth2 in GitLab CI/CD, else x-access-token)")
-	fs.StringVar(&f.r.GitRef, "git-ref", "main", "the GitOps branch")
-	fs.IntVar(&f.r.Attempts, "attempts", 3, "how many times to try the push")
-	fs.StringVar(&f.author.Name, "author-name", "waas", "the GitOps commit's author")
-	fs.StringVar(&f.author.Email, "author-email", "waas@users.noreply.github.com", "the GitOps commit author's email")
-	fs.BoolVar(&f.promote, "promote", true, "false: always build, never promote")
-	fs.BoolVar(&f.write, "write", true, "write the image to the GitOps repository; false pushes and signs it only, with no GitOps repository (a plan entry's \"write\": false)")
-	fs.StringVar(&f.fromService, "promote-from-service", "", "the service whose image may be promoted, such as api-staging")
-	fs.StringVar(&f.fromEnv, "promote-from-environment", "", "the environment it runs in; both set, promotion is on")
-	fs.StringVar(&f.fromTarget, "promote-from-gitops", "", `where that image is read, as JSON, the "gitops" of the plan's "promotion" (default: its default target)`)
-	fs.StringVar(&f.compare, "compare", "", "how commits are compared for promotion: github or git (default: github inside GitHub Actions, else git); github reads $WAAS_GITHUB_TOKEN")
-	fs.StringVar(&f.testList, "tests", "", `the service's tests as JSON, a plan entry's "tests"`)
-	fs.StringVar(&f.jig, "jig", "jig", "the jig binary, for jig tests")
-	fs.StringVarP(&f.r.Image.Dockerfile, "dockerfile", "d", "Dockerfile", "the Dockerfile")
-	fs.StringVar(&f.r.Image.Context, "context", ".", "the build context")
-	fs.StringVar(&f.r.Image.Target, "docker-target", "", "the Dockerfile stage to build (default: the last)")
-	fs.StringArrayVar(&f.buildArgs, "build-arg", nil, "a build argument, KEY=VALUE, over the type's; repeat for more")
-	fs.BoolVar(&f.image, "image", false, "import the image the Dockerfile's one FROM names, instead of building: its tag is the one written")
-	fs.StringVar(&f.verify.Key, "verify-key", "", "with --image: check the image's signature with this cosign key reference before importing it")
-	fs.BoolVar(&f.verify.Keyless, "verify-keyless", false, "with --image: check its keyless signature, from --verify-identity and --verify-issuer")
-	fs.StringVar(&f.verify.Identity, "verify-identity", "", "with --verify-keyless: a regular expression of the identities trusted to have signed it")
-	fs.StringVar(&f.verify.Issuer, "verify-issuer", "", "with --verify-keyless: their OIDC issuer")
-	fs.StringArrayVar(&f.r.Image.Secrets, "secret", nil, "a build secret, id=<name>,env=<variable> or id=<name>,src=<file>; repeat for more")
-	cmdutil.SigningFlags(fs, &f.signing)
-	fs.StringVar(&f.ghRepo, "signing-github-repository", "", "keyless, in GitHub Actions: the owner/name a promoted image's signer ran in (default: the CI's)")
-	fs.StringVar(&f.gitopsName, "gitops-dashboard-name", "", "the GitOps controller's name, such as Argo CD, for its link")
-	fs.StringVar(&f.gitopsDashboard, "gitops-dashboard", "", "a link to the delivery's app in the GitOps controller, for the summary and the notice; {environment}, {app} (the values file's name) and {service} are filled in")
-	fs.StringVar(&f.deliveries.WaaSURL, "waas-url", "", "the WaaS UI: the delivery is recorded there, with $WAAS_API_KEY or the CI's OIDC token, and linked")
-	fs.StringVar(&f.deliveries.CustomURL, "deliveries-url", "", "an endpoint of your own the delivery is posted to, instead of the WaaS UI")
-	fs.StringVar(&f.deliveries.Name, "deliveries-name", "", "the name of that system, for its link")
-	fs.StringVar(&f.deliveries.ServiceLink, "deliveries-link", "", "where a delivery recorded there is seen, a template of {service}, {environment}, {status}, {image_tag}, {commit} and {run_id} (default: the URL it answers with)")
-	fs.BoolVar(&f.preflight, "preflight", true, "check the registry and the GitOps repository take pushes before building; false when the plan checked (a plan entry's \"preflight\")")
-	fs.StringVar(&f.planned, "planned", "", `what an online plan decided for the service, as JSON: its matrix entry, or any object with its "action", "current" and "next". The delivery does that, or fails when the plan is stale`)
-	fs.StringVar(&f.plan, "plan", "", "a plan file, as waas plan prints it: with --service, it gives every flag not given")
-	fs.StringVar(&f.planService, "service", "", "the service's name in --plan")
-	fs.StringVar(&f.serviceType, "service-type", "", "the service's type, for --result's record")
-	fs.StringVar(&f.result, "result", "", "write how the delivery ended to this file, as JSON, for waas notify --results")
-	fs.BoolVar(&f.insecure, "insecure", false, "allow plain HTTP, for a local registry")
-}
-
-// run builds the request and its systems from f, and delivers.
-func run(cmd *cobra.Command, c ci.Context, f *flags) (dl.Result, error) {
+// run delivers the plan's service, with the settings l and the plan's
+// GitOps repository's waas.yaml make, which it returns too.
+func run(cmd *cobra.Command, c ci.Context, f *flags, l config.Layers) (dl.Result, *config.Config, error) {
 	ctx, out := cmd.Context(), cmd.OutOrStdout()
-	if (f.plan == "") != (f.planService == "") {
-		return dl.Result{}, errors.New("deliver: --plan and --service go together")
+	s := l.Merged()
+	if f.plan == "" {
+		f.plan = s.Plan
 	}
-	var p *services.Plan
-	var entry services.Entry
-	if f.plan != "" {
-		var err error
-		if p, entry, err = fromPlan(cmd.Flags(), f.plan, f.planService); err != nil {
-			return dl.Result{}, err
-		}
-		f.findings = entry.Findings()
+	if f.plan == "" || f.service == "" {
+		return dl.Result{}, s, errors.New("deliver: --plan and --service")
 	}
-	if f.registry == "" {
-		f.registry = env.Get(env.ArtifactRegistry, "")
+	p, entry, err := readPlan(f.plan, f.service)
+	if err != nil {
+		return dl.Result{}, s, err
+	}
+	// The GitOps repository's waas.yaml, as the plan read it.
+	l.GitOps = p.Config
+	s = l.Merged()
+	f.findings, f.serviceType = entry.Findings(), entry.Text("service_type")
+	if f.r, err = request(c, p, entry, f.service, s); err != nil {
+		return dl.Result{}, s, err
 	}
 	r := &f.r
-	r.Environment = f.project.Environment()
-	r.Preflighted = !f.preflight
-	r.NoWrite = !f.write
-	if f.planned != "" {
-		var c services.Change
-		if err := json.Unmarshal([]byte(f.planned), &c); err != nil {
-			return dl.Result{}, fmt.Errorf("--planned: %w", err)
-		}
-		if c.Action != "" {
-			r.Planned = &c
-		}
-	}
-	if r.Service == "" || r.Environment == "" {
-		return dl.Result{}, errors.New("deliver: --plan and --service, or --deliver-as and --environment")
-	}
-	if f.registry == "" {
-		return dl.Result{}, errors.New("deliver: --registry, or $ARTIFACT_REGISTRY")
-	}
-	r.Repository = strings.TrimSuffix(f.registry, "/") + "/" + r.Service
-	for _, kv := range f.buildArgs {
-		k, v, ok := strings.Cut(kv, "=")
-		if !ok || k == "" {
-			return dl.Result{}, fmt.Errorf("--build-arg %q: KEY=VALUE", kv)
-		}
-		r.Image.BuildArgs = append(r.Image.BuildArgs, [2]string{k, v})
-	}
-	if r.Commit == "" {
-		r.Commit = c.Commit()
-	}
-	if f.image {
-		var err error
-		if r.Import, err = dl.ImportFrom(r.Image.Dockerfile, r.Image.BuildArgs, f.verify.OrNil()); err != nil {
-			return dl.Result{}, fmt.Errorf("deliver: %w", err)
-		}
-		r.Tag = r.Import.Given.Tag
-	}
-	if r.Tag == "" {
-		tag, err := dl.Tag(c.Run(), r.Commit)
-		if err != nil {
-			return dl.Result{}, fmt.Errorf("deliver: %w", err)
-		}
-		r.Tag = tag
-	}
-	var err error
-	if !r.NoWrite {
-		if r.Target, err = target(f.target, r.Service, r.Environment); err != nil {
-			return dl.Result{}, err
-		}
-	}
-	if f.project.githubPackages {
-		if f.project.s.PackageUser == "" {
-			f.project.s.PackageUser = c.Event().Actor
-		}
-		added, err := build.GitHubPackages(f.project.s.PackageUser)
-		if err != nil {
-			return dl.Result{}, err
-		}
-		r.Image.Secrets = append(r.Image.Secrets, added...)
-	}
-	if r.Project, err = f.project.Project(); err != nil {
-		return dl.Result{}, err
-	}
-	if r.Tests, err = services.ParseTests(f.testList); err != nil {
-		return dl.Result{}, err
-	}
-	if p != nil {
-		r.Scan = p.Policy.ScanFor(entry.Name(), r.Environment, time.Now())
-	}
 
 	trivy := scan.Trivy{CacheDir: env.Get(env.TrivyCache, "")}
 	d := dl.Deps{Registry: registry.Remote{Insecure: f.insecure}, Builder: build.Docker{}, Out: out,
-		Tests:   runner{root: f.project.Root(), jig: f.jig, service: r.Service, toolchain: r.Project.Toolchain(), c: c, out: out},
+		Tests:   runner{root: ".", service: r.Service, toolchain: r.Project.Toolchain(), c: c, out: out},
 		Scanner: trivy}
-	if f.ghRepo == "" {
-		f.ghRepo = c.Slug()
-	}
-	s := f.signing
-	if d.Signer, d.Verifier, err = sign.From(s.Key, s.Keyless, s.Identity, s.Issuer, f.ghRepo); err != nil {
-		return dl.Result{}, err
-	}
-	if s.SBOM {
-		d.SBOM = trivy
-	}
-	if f.fromService != "" && f.fromEnv != "" && f.promote {
-		src := &dl.Source{Service: f.fromService, Environment: f.fromEnv, Repository: strings.TrimSuffix(f.registry, "/") + "/" + f.fromService}
-		if src.Target, err = target(f.fromTarget, f.fromService, f.fromEnv); err != nil {
-			return dl.Result{}, err
+	if sg := p.Signing; sg != nil {
+		keyless := sg.Keyless != nil && sg.Keyless.Enabled
+		var identity, issuer string
+		if keyless {
+			identity, issuer = sg.Keyless.Identity, sg.Keyless.Issuer
 		}
-		r.Promote = src
-		if d.Compare, err = source.For(c, f.compare, "", env.Get(env.GitHubToken, ""), ""); err != nil {
-			return dl.Result{}, err
+		if d.Signer, d.Verifier, err = sign.From(sg.Key, keyless, identity, issuer, c.Slug()); err != nil {
+			return dl.Result{}, s, err
+		}
+		if sg.AttestsSBOM() {
+			d.SBOM = trivy
+		}
+	}
+	if r.Promote != nil {
+		if d.Compare, err = source.For(c, s.Deliver.Compare, "", env.Get(env.GitHubToken, ""), ""); err != nil {
+			return dl.Result{}, s, err
 		}
 	}
 
 	if r.NoWrite {
-		return dl.Run(ctx, *r, d)
+		res, err := dl.Run(ctx, *r, d)
+		return res, s, err
 	}
-	host, user := ci.GitDefaults(c, f.host, f.user)
-	g, done, err := gitops.Checkout(ctx, gitops.Source{Dir: f.dir, Repo: f.repo, Host: host, Ref: r.GitRef,
-		User: user, Token: env.Get(env.GitToken, ""), Author: f.author})
+	src := s.GitOps
+	host, user := ci.GitDefaults(c, src.Host, src.User)
+	g, done, err := gitops.Checkout(ctx, gitops.Source{Dir: f.gitopsDir, Repo: src.Repo, Host: host, Ref: src.Ref,
+		User: user, Token: env.Get(env.GitToken, ""), Author: gitops.Author{Name: src.Author.Name, Email: src.Author.Email}})
 	if err != nil {
-		return dl.Result{}, fmt.Errorf("deliver: %w", err)
+		return dl.Result{}, s, fmt.Errorf("deliver: %w", err)
 	}
 	defer done()
 	d.GitOpsDir, d.Git = g.Dir, g
-	return dl.Run(ctx, *r, d)
-}
-
-// target is raw, a target as JSON, or for "" the default for service in
-// environment.
-func target(raw, service, environment string) (gitops.Target, error) {
-	if raw == "" || raw == "null" {
-		return gitops.DefaultTarget(service, environment)
-	}
-	var t gitops.Target
-	dec := json.NewDecoder(strings.NewReader(raw))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&t); err != nil {
-		return t, fmt.Errorf("%q is not a target: %w", raw, err)
-	}
-	return t, nil
+	res, err := dl.Run(ctx, *r, d)
+	return res, s, err
 }
 
 // runner runs the tests, reporting to the CI.
 type runner struct {
-	root, jig, service string
-	toolchain          build.Toolchain
-	c                  ci.Context
-	out                io.Writer
+	root, service string
+	toolchain     build.Toolchain
+	c             ci.Context
+	out           io.Writer
 }
 
 var _ dl.Tester = runner{}
@@ -361,5 +223,5 @@ func (t runner) Check(all []services.Test) error {
 
 func (t runner) Run(ctx context.Context, ts []services.Test, p services.Phase, image string) error {
 	return runTests(ctx, t.c, ts, tests.Options{Root: t.root, Phase: p, Service: t.service, Image: image,
-		Toolchain: t.toolchain, Jig: t.jig, Out: t.out})
+		Toolchain: t.toolchain, Jig: "jig", Out: t.out})
 }
