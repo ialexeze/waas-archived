@@ -97,7 +97,7 @@ The services file can also hold the platform's `policy`: rules a service can't o
 
 ## Why not something you already have?
 
-**Your own pipeline.** Every team that delivers through GitOps writes it: pick the environment from the branch, build, push, clone the GitOps repository, change one tag, retry on a conflict. Then each repository gets a copy, and the copies drift. WaaS is that pipeline written once, as a tested Go program instead of shell in YAML.
+**Your own pipeline.** Every team that delivers through GitOps writes it: pick the environment from the branch, build, push, clone the GitOps repository, change one tag, retry on a conflict. Then each repository gets a copy, and the copies drift. Move to another CI and it's written again, in that CI's YAML. WaaS is that pipeline written once, as a tested Go program instead of shell in YAML: GitHub Actions, GitLab CI/CD or a shell loop runs the same commands, so switching CI changes only the file that calls them.
 
 **An image updater** (Argo CD Image Updater, Flux's image automation). They watch a registry and write new tags back. They don't build or test the image, don't know which branch goes where, and can't tell production to take the image staging already runs instead of building a new one. WaaS does all of that before the tag is written.
 
