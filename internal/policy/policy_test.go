@@ -121,6 +121,20 @@ func TestCheck_OnViolation(t *testing.T) {
 	if fs := p.Check(s, today); len(fs) != 1 || fs[0].OnViolation != Warn {
 		t.Errorf("default warn: %+v", fs)
 	}
+	// A service's own wins over its environment's and the rule's.
+	p.BaseImages.Services = map[string]Service{"api": {OnViolation: Deny}, "web": {OnViolation: Off}}
+	s.Environment = "staging"
+	if fs := p.Check(s, today); len(fs) != 1 || fs[0].OnViolation != Deny {
+		t.Errorf("api in staging: %+v", fs)
+	}
+	s.Service = "web"
+	if fs := p.Check(s, today); len(fs) != 0 {
+		t.Errorf("web, off: %+v", fs)
+	}
+	s.Service = "admin" // none of its own: staging's
+	if fs := p.Check(s, today); len(fs) != 1 || fs[0].OnViolation != Warn {
+		t.Errorf("admin in staging: %+v", fs)
+	}
 	var none *Policy
 	if fs := none.Check(s, today); fs != nil {
 		t.Errorf("no policy: %+v", fs)
@@ -186,6 +200,17 @@ func TestScanFor(t *testing.T) {
 	}
 	if s := (&Policy{}).ScanFor("api", "production", today); s != nil {
 		t.Errorf("no image_scan: %+v", s)
+	}
+	p.ImageScan.OnViolation = Warn
+	p.ImageScan.Services = map[string]Service{"vault": {OnViolation: Deny}}
+	if s := p.ScanFor("vault", "production", today); s == nil || s.OnViolation != Deny {
+		t.Errorf("vault denies: %+v", s)
+	}
+	if s := p.ScanFor("vault", "dev", today); s == nil || s.OnViolation != Deny {
+		t.Errorf("vault denies in dev too: %+v", s)
+	}
+	if s := p.ScanFor("api", "production", today); s == nil || s.OnViolation != Warn {
+		t.Errorf("api warns: %+v", s)
 	}
 }
 

@@ -83,15 +83,22 @@ type SigningRule struct {
 	SBOM bool `json:"sbom,omitempty"`
 }
 
-// Rule is what every rule has: its own on_violation, and each
-// environment's.
+// Rule is what every rule has: its own on_violation, each environment's,
+// and each service's.
 type Rule struct {
 	OnViolation  OnViolation            `json:"on_violation,omitempty"`
 	Environments map[string]Environment `json:"environments,omitempty"`
+	Services     map[string]Service     `json:"services,omitempty"`
 }
 
 // Environment is a rule in one environment.
 type Environment struct {
+	OnViolation OnViolation `json:"on_violation,omitempty"`
+}
+
+// Service is a rule for one service, by its name in the file, in every
+// environment.
+type Service struct {
 	OnViolation OnViolation `json:"on_violation,omitempty"`
 }
 
@@ -147,9 +154,13 @@ func Count(fs []Finding, on OnViolation) int {
 	return n
 }
 
-// onViolation is what breaking r does in environment: the environment's,
-// else the rule's, else the policy's, else Warn.
-func (p *Policy) onViolation(r Rule, environment string) OnViolation {
+// onViolation is what service breaking r does in environment: the
+// service's, else the environment's, else the rule's, else the policy's,
+// else Warn.
+func (p *Policy) onViolation(r Rule, service, environment string) OnViolation {
+	if s, ok := r.Services[service]; ok && s.OnViolation != "" {
+		return s.OnViolation
+	}
 	if e, ok := r.Environments[environment]; ok && e.OnViolation != "" {
 		return e.OnViolation
 	}

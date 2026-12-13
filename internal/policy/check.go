@@ -59,9 +59,9 @@ func (r *SigningRule) check(s Subject) []string {
 }
 
 // rule is the findings of one rule: violations finds them, unless the rule
-// is off in s's environment or s is excused.
+// is off for s in its environment or s is excused.
 func (p *Policy) rule(name string, r Rule, s Subject, today time.Time, violations func() []string) []Finding {
-	on := p.onViolation(r, s.Environment)
+	on := p.onViolation(r, s.Service, s.Environment)
 	if on == Off {
 		return nil
 	}

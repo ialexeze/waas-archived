@@ -19,6 +19,8 @@ policy:
       - { image: gcr.io/distroless/* }
     environments:
       staging: { on_violation: warn }
+    services:
+      api: { on_violation: off }
   exceptions:
     - { service: api, rule: base_images, reason: migrating, until: 2027-03-31 }
 services:
@@ -33,7 +35,8 @@ func TestParse_Policy(t *testing.T) {
 	}
 	p := f.Policy
 	if p == nil || p.OnViolation != policy.Warn || p.BaseImages.OnViolation != policy.Deny ||
-		len(p.BaseImages.Allow) != 2 || p.BaseImages.Environments["staging"].OnViolation != policy.Warn {
+		len(p.BaseImages.Allow) != 2 || p.BaseImages.Environments["staging"].OnViolation != policy.Warn ||
+		p.BaseImages.Services["api"].OnViolation != policy.Off {
 		t.Fatalf("policy: %+v", p)
 	}
 	if len(p.Exceptions) != 1 || p.Exceptions[0].Until != "2027-03-31" {
@@ -52,6 +55,10 @@ policy:
       - { image: "nginx:1.27" }
       - { image: node, version: "~> 20" }
       - { version: "^1" }
+  image_scan:
+    on_violation: on
+    services:
+      api: { on_violation: block }
   exceptions:
     - { service: api, rule: base_image, until: next-year }
 services:
@@ -65,6 +72,8 @@ services:
 		"must be a rule: base_images",
 		"is missing its reason",
 		`"next-year" is not a date`,
+		"policy.image_scan.services.api.on_violation must be warn, deny, off",
+		"policy.image_scan.on_violation must be warn, deny, off",
 	} {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("want %q in:\n%v", want, err)

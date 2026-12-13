@@ -55,7 +55,7 @@ func (p *Policy) ScanFor(service, environment string, today time.Time) *Scan {
 		return nil
 	}
 	r := p.ImageScan
-	on := p.onViolation(r.Rule, environment)
+	on := p.onViolation(r.Rule, service, environment)
 	if on == Off {
 		return nil
 	}
