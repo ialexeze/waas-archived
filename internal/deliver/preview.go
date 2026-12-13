@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
 
 	"github.com/rollwright/waas/internal/gitops"
@@ -47,6 +48,9 @@ func Preview(ctx context.Context, r Request, d Deps) (Change, error) {
 	}
 	img := gitops.Image{Tag: r.Tag, Repository: r.Repository}
 	c.Action, c.Next = services.Build, img.Shown(shown)
+	if r.Import != nil {
+		c.Action = services.Import
+	}
 	same, err := gitops.Holds(doc, p, img)
 	if err != nil {
 		return c, fmt.Errorf("%s: %w", file, err)
@@ -72,6 +76,9 @@ type Online struct {
 	Registry string
 	// Tag is this run's image tag; Commit the commit delivered.
 	Tag, Commit string
+	// Root is the repository's checkout, where an imported service's
+	// Dockerfile is read; "" the working directory.
+	Root string
 	// Deps are the GitOps checkout and its git, the registry, and the
 	// commit comparison promotion decides with.
 	Deps Deps
@@ -140,5 +147,19 @@ func requestFor(p *services.Plan, e services.Entry, o Online) (Request, error) {
 	if from != nil {
 		r.Promote = &Source{Service: from.DeliveryName, Environment: from.Environment, Target: from.GitOps, Repository: registry + "/" + from.DeliveryName}
 	}
+	if e.Imports() {
+		if r.Import, err = ImportFrom(filepath.Join(o.Root, dockerfileOf(e)), nil, e.Verify()); err != nil {
+			return Request{}, fmt.Errorf("%s: %w", e.Name(), err)
+		}
+		r.Tag = r.Import.Given.Tag
+	}
 	return r, nil
+}
+
+// dockerfileOf is e's Dockerfile, in the repository.
+func dockerfileOf(e services.Entry) string {
+	if f := e.Build().Dockerfile; f != "" {
+		return f
+	}
+	return DefaultDockerfile
 }

@@ -41,10 +41,7 @@ func CheckPolicy(p *services.Plan, root string, today time.Time) []policy.Findin
 // the image, and how the image is signed.
 func Subject(p *services.Plan, e services.Entry, root string) policy.Subject {
 	environment, configuration := p.Name, p.BuildConfiguration
-	path := e.Build().Dockerfile
-	if path == "" {
-		path = DefaultDockerfile
-	}
+	path := dockerfileOf(e)
 	d := policy.Dockerfile{Path: path, Target: e.Build().Target}
 	d.Content, d.Err = os.ReadFile(filepath.Join(root, path))
 	nx := e.Project().Name

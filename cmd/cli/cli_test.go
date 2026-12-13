@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert/yaml"
+
+	"github.com/rollwright/waas/internal/policy"
 )
 
 // run runs the waas command with args, its output into stdout.
@@ -104,5 +106,22 @@ func TestValidate(t *testing.T) {
 	}
 	if err := run([]string{"validate", "-f", filepath.Join(dir, "bad")}, io.Discard); err == nil || !strings.Contains(err.Error(), `unknown field "registrys"`) {
 		t.Errorf("a bad waas.yaml: %v", err)
+	}
+}
+
+// The images example's Dockerfiles are imports: one FROM each, with a tag.
+func TestExampleImages(t *testing.T) {
+	files, _ := filepath.Glob("../../examples/images/*/Dockerfile")
+	if len(files) == 0 {
+		t.Fatal("no Dockerfiles")
+	}
+	for _, f := range files {
+		raw, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := policy.ImageOnly(raw, nil); err != nil {
+			t.Errorf("%s: %v", f, err)
+		}
 	}
 }

@@ -15,6 +15,14 @@ The smallest setup: a service repository calls WaaS's workflow, and one services
 
 [`deliver.sh`](plain/deliver.sh) delivers from any other CI, or a laptop, in plain shell: install the CLI, `waas plan` with the services file from the GitOps repository, a `waas deliver --plan` per service, and one `waas notify` for the run.
 
+## images
+
+[`images`](images/) is a platform repository of two third-party images, Keycloak and the OpenTelemetry collector, delivered through the same pipeline as built services but never built. Each has a Dockerfile of one `FROM`.
+
+- [`dependabot.yml`](images/.github/dependabot.yml) opens a pull request into `intake` for each new release. A merge into `intake` delivers nothing: no environment takes that branch. It's where versions are checked and accepted, with the team's own CI on those pull requests if it likes.
+- A pull request from `intake` into `dev` delivers to staging, and from `dev` into `main` to production ([`deliver.yml`](images/.github/workflows/deliver.yml)). The images are scanned, copied into the registry, signed, and their tags written.
+- [`gitops/services.yaml`](images/gitops/services.yaml) is the GitOps catalog's part for them: `image: true` on each, and, on Keycloak, `verify`: how the vendor's own signature is checked before the image is imported, for a vendor that signs. Production promotes the copy staging runs when the tag is the same.
+
 ## acme
 
 Acme runs about twenty services from twelve repositories: a .NET monorepo with three services, an Nx monorepo with eight frontends, and a repository per service for the rest. Every one delivers the same way, and none of them carries delivery logic.

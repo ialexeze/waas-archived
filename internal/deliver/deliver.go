@@ -13,6 +13,10 @@
 //  5. the image build, its post_build tests, then the push;
 //  6. sign it, then write it to the GitOps repository.
 //
+// An imported service (Import) builds nothing: after the preflight, its
+// image is verified when asked, tested and scanned, then copied, signed and
+// written (importImage).
+//
 // Every outside system is an interface in Deps, so the tests run each path
 // on fakes. A promotion that can't complete builds instead, as it did
 // before; any other failure is the delivery's.
@@ -53,6 +57,8 @@ const (
 	Promoted Outcome = "promoted"
 	// Built: the image was built, pushed and written.
 	Built Outcome = "built"
+	// Imported: the image the Dockerfile names was imported and written.
+	Imported Outcome = "imported"
 )
 
 // Request is what to deliver.
@@ -87,8 +93,11 @@ type Request struct {
 	// deliver does that, or fails when the plan is stale.
 	Planned *services.Change
 	// Scan, set, is how the policy's image_scan scans a built image before
-	// it is pushed.
+	// it is pushed, or an imported one before it is copied.
 	Scan *policy.Scan
+	// Import, set, imports the image it names instead of building: Tag is
+	// the image's own.
+	Import *Import
 }
 
 // Source is the environment an image is promoted from.
@@ -255,6 +264,9 @@ func Run(ctx context.Context, r Request, d Deps) (res Result, err error) {
 	if err := d.Tests.Check(r.Tests); err != nil {
 		return res, err
 	}
+	if r.Import != nil {
+		return importImage(ctx, r, d, file, doc, p, img, res, out)
+	}
 	if pre := tests.Of(r.Tests, services.PreBuild); len(pre) > 0 {
 		if err := d.Tests.Run(ctx, pre, services.PreBuild, ""); err != nil {
 			return res, err
@@ -342,7 +354,7 @@ func promoteFrom(ctx context.Context, r Request, d Deps, doc *gitops.Doc, p gito
 	srcRef := from.Repository + ":" + from.Tag
 	digest, err := d.Registry.Digest(ctx, srcRef)
 	if err != nil {
-		return nil, fmt.Sprintf("not promoting %s: %v: building", srcRef, err), nil
+		return nil, fmt.Sprintf("not promoting %s: %v: %s", srcRef, err, r.instead()), nil
 	}
 	if !off(d.Verifier) {
 		ref, err := sign.ByDigest(srcRef, digest)
@@ -350,18 +362,18 @@ func promoteFrom(ctx context.Context, r Request, d Deps, doc *gitops.Doc, p gito
 			err = d.Verifier.Verify(ctx, ref)
 		}
 		if err != nil {
-			return nil, fmt.Sprintf("not promoting %s: no valid signature: building it again, signed", srcRef), nil
+			return nil, fmt.Sprintf("not promoting %s: no valid signature: %s it again, signed", srcRef, r.instead()), nil
 		}
 	}
 	to.Digest = digest
 	if err := d.Registry.Copy(ctx, srcRef, to.Ref()); err != nil {
-		return nil, fmt.Sprintf("not promoting: copying %s: %v: building", srcRef, err), nil
+		return nil, fmt.Sprintf("not promoting: copying %s: %v: %s", srcRef, err, r.instead()), nil
 	}
 	fmt.Fprintf(out, "✅ Copied %s to %s\n", srcRef, to.Ref())
 	if !off(d.Signer) {
 		ref, _ := sign.ByDigest(to.Ref(), digest)
 		if err := signImage(ctx, d, ref, out); err != nil {
-			return nil, fmt.Sprintf("not promoting: %v: building", err), nil
+			return nil, fmt.Sprintf("not promoting: %v: %s", err, r.instead()), nil
 		}
 	}
 	return &to, "", nil
@@ -374,20 +386,35 @@ func promotable(ctx context.Context, r Request, d Deps) (*gitops.Image, string) 
 	src := r.Promote
 	sp, file, sdoc, err := gitops.Open(d.GitOpsDir, src.Target)
 	if err != nil {
-		return nil, fmt.Sprintf("not promoting from %s: %v: building", src.Environment, err)
+		return nil, fmt.Sprintf("not promoting from %s: %v: %s", src.Environment, err, r.instead())
 	}
 	from, err := gitops.Read(sdoc, sp)
 	if err != nil {
-		return nil, fmt.Sprintf("not promoting: %s: %v: building", file, err)
+		return nil, fmt.Sprintf("not promoting: %s: %v: %s", file, err, r.instead())
 	}
 	if from.Repository == "" {
 		from.Repository = src.Repository
+	}
+	if r.Import != nil {
+		if from.Tag != r.Tag {
+			return nil, fmt.Sprintf("%s runs %s, not %s: importing", src.Environment, from.Tag, r.Tag)
+		}
+		return &from, fmt.Sprintf("%s runs %s already: promoting", src.Environment, from.Tag)
 	}
 	dec := promote.Decide(ctx, from.Repository, from.Tag, r.Commit, d.Compare)
 	if !dec.Promote {
 		return nil, dec.Reason
 	}
 	return &from, dec.Reason
+}
+
+// instead is what a delivery that doesn't promote does: imports, or
+// builds.
+func (r Request) instead() string {
+	if r.Import != nil {
+		return "importing"
+	}
+	return "building"
 }
 
 // land writes img into the values file, then commits and pushes it.

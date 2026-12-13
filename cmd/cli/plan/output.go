@@ -93,7 +93,7 @@ func planSummary(branch string, p *services.Plan) string {
 
 // marks are how a plan shows each action, as terraform plan marks its
 // resources.
-var marks = map[string]string{services.Build: "+", services.Promote: "~", services.Unchanged: "="}
+var marks = map[string]string{services.Build: "+", services.Import: "+", services.Promote: "~", services.Unchanged: "="}
 
 // totalsLine is "1 to build, 0 to promote, 2 unchanged".
 func totalsLine(p *services.Plan) string {

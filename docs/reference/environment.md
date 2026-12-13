@@ -64,7 +64,7 @@ With neither nothing is sent; with both, nothing is sent either, and the log say
 }
 ```
 
-`status` is `success` or `failure`; `outcome` is `built`, `promoted` or `unchanged`, left out when it failed before deciding. `timestamp` is UTC with no zone.
+`status` is `success` or `failure`; `outcome` is `built`, `imported`, `promoted` or `unchanged`, left out when it failed before deciding. `timestamp` is UTC with no zone.
 
 The recorded delivery's link goes in the run's summary: the WaaS UI's page for it; or the `url` your endpoint answers with (`{"url": "https://…"}`); or `WAAS_METRICS_LINK`, a template filled from the record (`{service}`, `{environment}`, `{status}`, `{image_tag}`, `{commit}`, `{run_id}`), which wins when set.
 

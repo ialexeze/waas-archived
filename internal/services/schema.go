@@ -90,11 +90,23 @@ type serviceFields struct {
 	Directory    string         `yaml:"directory"`
 	Project      *projectSchema `yaml:"project"`
 	Build        *buildSchema   `yaml:"build"`
+	Image        bool           `yaml:"image"`
+	Verify       *verifySchema  `yaml:"verify"`
 	ServiceType  string         `yaml:"service_type"`
 	Promote      *promoteSchema `yaml:"promote"`
 	Tests        []testSchema   `yaml:"tests"`
 	Values       *valuesSchema  `yaml:"values"`
 	readerFields `yaml:",inline"`
+}
+
+// verifySchema is how an imported image's signature is checked: with a
+// key, or keyless.
+type verifySchema struct {
+	Key     string `yaml:"key"`
+	Keyless *struct {
+		Identity string `yaml:"identity"`
+		Issuer   string `yaml:"issuer"`
+	} `yaml:"keyless"`
 }
 
 type buildSchema struct {

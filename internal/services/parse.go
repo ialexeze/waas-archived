@@ -113,6 +113,7 @@ func Parse(path string, raw []byte) (*File, error) {
 	}
 	f.Policy = parsePolicy(root)
 	checkPromotions(f, root)
+	checkImports(f, root)
 	checkBranches(f, inv.add)
 
 	if len(inv.Problems) > 0 {

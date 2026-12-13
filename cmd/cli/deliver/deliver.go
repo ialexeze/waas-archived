@@ -42,6 +42,8 @@ type flags struct {
 	compare                          string
 	buildArgs                        []string
 	signing                          cmdutil.Signing
+	image                            bool
+	verify                           services.Verify
 	ghRepo                           string
 	insecure                         bool
 	dashboardURL                     string
@@ -164,6 +166,11 @@ func (f *flags) bind(cmd *cobra.Command) {
 	fs.StringVar(&f.r.Image.Context, "context", ".", "the build context")
 	fs.StringVar(&f.r.Image.Target, "docker-target", "", "the Dockerfile stage to build (default: the last)")
 	fs.StringArrayVar(&f.buildArgs, "build-arg", nil, "a build argument, KEY=VALUE, over the type's; repeat for more")
+	fs.BoolVar(&f.image, "image", false, "import the image the Dockerfile's one FROM names, instead of building: its tag is the one written")
+	fs.StringVar(&f.verify.Key, "verify-key", "", "with --image: check the image's signature with this cosign key reference before importing it")
+	fs.BoolVar(&f.verify.Keyless, "verify-keyless", false, "with --image: check its keyless signature, from --verify-identity and --verify-issuer")
+	fs.StringVar(&f.verify.Identity, "verify-identity", "", "with --verify-keyless: a regular expression of the identities trusted to have signed it")
+	fs.StringVar(&f.verify.Issuer, "verify-issuer", "", "with --verify-keyless: their OIDC issuer")
 	fs.StringArrayVar(&f.r.Image.Secrets, "secret", nil, "a build secret, id=<name>,env=<variable> or id=<name>,src=<file>; repeat for more")
 	cmdutil.SigningFlags(fs, &f.signing)
 	fs.StringVar(&f.ghRepo, "signing-github-repository", "", "keyless, in GitHub Actions: the owner/name a promoted image's signer ran in (default: the CI's)")
@@ -214,8 +221,22 @@ func run(cmd *cobra.Command, c ci.Context, f *flags) (dl.Result, error) {
 		return dl.Result{}, errors.New("deliver: --registry, or $ARTIFACT_REGISTRY")
 	}
 	r.Repository = strings.TrimSuffix(f.registry, "/") + "/" + r.Service
+	for _, kv := range f.buildArgs {
+		k, v, ok := strings.Cut(kv, "=")
+		if !ok || k == "" {
+			return dl.Result{}, fmt.Errorf("--build-arg %q: KEY=VALUE", kv)
+		}
+		r.Image.BuildArgs = append(r.Image.BuildArgs, [2]string{k, v})
+	}
 	if r.Commit == "" {
 		r.Commit = c.Commit()
+	}
+	if f.image {
+		var err error
+		if r.Import, err = dl.ImportFrom(r.Image.Dockerfile, r.Image.BuildArgs, f.verify.OrNil()); err != nil {
+			return dl.Result{}, fmt.Errorf("deliver: %w", err)
+		}
+		r.Tag = r.Import.Given.Tag
 	}
 	if r.Tag == "" {
 		tag, err := dl.Tag(c.Run(), r.Commit)
@@ -246,13 +267,6 @@ func run(cmd *cobra.Command, c ci.Context, f *flags) (dl.Result, error) {
 	}
 	if p != nil {
 		r.Scan = p.Policy.ScanFor(entry.Name(), r.Environment, time.Now())
-	}
-	for _, kv := range f.buildArgs {
-		k, v, ok := strings.Cut(kv, "=")
-		if !ok || k == "" {
-			return dl.Result{}, fmt.Errorf("--build-arg %q: KEY=VALUE", kv)
-		}
-		r.Image.BuildArgs = append(r.Image.BuildArgs, [2]string{k, v})
 	}
 
 	trivy := scan.Trivy{CacheDir: env.Get(env.TrivyCache, "")}

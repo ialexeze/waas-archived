@@ -107,3 +107,27 @@ func TestDeliver_FromPlan(t *testing.T) {
 		t.Fatalf("%+v %v", r, err)
 	}
 }
+
+// An imported service delivers with --image, and its verify as the
+// --verify flags.
+func TestFromPlan_Import(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "plan.json")
+	doc := `{"deliver": true, "name": "staging", "branch": "dev", "domain": "s", "services": [
+	  {"name": "keycloak", "image": true, "build": {"dockerfile": "keycloak/Dockerfile"}, "delivery_name": "keycloak-s",
+	   "verify": {"keyless": {"identity": "^https://github.com/keycloak/", "issuer": "https://issuer"}}}]}`
+	if err := os.WriteFile(file, []byte(doc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cmd := Command(func() ci.Context { return &ci.Plain{} })
+	if _, _, err := fromPlan(cmd.Flags(), file, "keycloak"); err != nil {
+		t.Fatal(err)
+	}
+	for flag, want := range map[string]string{
+		"image": "true", "dockerfile": "keycloak/Dockerfile", "verify-keyless": "true",
+		"verify-identity": "^https://github.com/keycloak/", "verify-issuer": "https://issuer", "verify-key": "",
+	} {
+		if got := cmd.Flags().Lookup(flag).Value.String(); got != want {
+			t.Errorf("--%s = %q, want %q", flag, got, want)
+		}
+	}
+}

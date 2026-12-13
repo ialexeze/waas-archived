@@ -50,10 +50,13 @@ type Plan struct {
 const (
 	// Unchanged: the values hold the image already; nothing delivers.
 	Unchanged = "unchanged"
-	// Promote: the environment before runs an image of this commit.
+	// Promote: the environment before runs an image of this commit, or,
+	// imported, of this tag.
 	Promote = "promote"
 	// Build: a new image is built.
 	Build = "build"
+	// Import: the image the service's Dockerfile names is imported.
+	Import = "import"
 )
 
 // Key is a service's values key and image name in an environment of
@@ -93,13 +96,18 @@ type Total struct {
 }
 
 // Totals are how many services take each action an online plan gives, in
-// the order shown: "1 to build, 0 to promote, 2 unchanged".
+// the order shown: "1 to build, 0 to promote, 2 unchanged"; imports, when
+// there are any, after the builds.
 func (p *Plan) Totals() []Total {
 	n := map[string]int{}
 	for _, e := range p.Services {
 		n[e.Change().Action]++
 	}
-	return []Total{{Build, n[Build]}, {Promote, n[Promote]}, {Unchanged, n[Unchanged]}}
+	out := []Total{{Build, n[Build]}}
+	if n[Import] > 0 {
+		out = append(out, Total{Import, n[Import]})
+	}
+	return append(out, Total{Promote, n[Promote]}, Total{Unchanged, n[Unchanged]})
 }
 
 // PlanPush resolves what r's repository delivers and routes branch through

@@ -79,6 +79,15 @@ func fromPlan(fs *pflag.FlagSet, file, entry string) (*services.Plan, services.E
 		}
 		set = append(set, [2]string{"nx-project", nx})
 	}
+	if e.Imports() {
+		set = append(set, [2]string{"image", "true"})
+		if v := e.Verify(); v != nil {
+			set = append(set, [2]string{"verify-key", v.Key}, [2]string{"verify-identity", v.Identity}, [2]string{"verify-issuer", v.Issuer})
+			if v.Keyless {
+				set = append(set, [2]string{"verify-keyless", "true"})
+			}
+		}
+	}
 	from, err := e.PromotesFrom()
 	if err != nil {
 		return nil, services.Entry{}, err

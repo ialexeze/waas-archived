@@ -253,3 +253,29 @@ func TestCheck_Signing(t *testing.T) {
 		t.Errorf("signed, sbom not required: %+v", fs)
 	}
 }
+
+// An imported service's Dockerfile is one FROM: anything more is a build.
+func TestImageOnly(t *testing.T) {
+	g, err := ImageOnly([]byte("# syntax=docker/dockerfile:1\n# keycloak, pinned\nARG VERSION=26.1.2\nFROM --platform=linux/amd64 quay.io/keycloak/keycloak:${VERSION}@sha256:abc\n"), nil)
+	if err != nil || g != (Given{Image: "quay.io/keycloak/keycloak:26.1.2@sha256:abc", Name: "quay.io/keycloak/keycloak", Tag: "26.1.2", Digest: "sha256:abc", Line: 4}) {
+		t.Errorf("%+v, %v", g, err)
+	}
+	if g, err := ImageOnly([]byte("ARG VERSION=1\nFROM localhost:5000/nginx:${VERSION}\n"), [][2]string{{"VERSION", "1.27"}}); err != nil || g.Tag != "1.27" || g.Name != "localhost:5000/nginx" {
+		t.Errorf("args: %+v, %v", g, err)
+	}
+	for content, want := range map[string]string{
+		"FROM nginx:1.27\nRUN apk add curl\n": "line 2 is RUN",
+		"FROM nginx:1.27\nFROM redis:7\n":     "2 FROMs",
+		"FROM nginx:1.27 AS web\n":            "a stage name is for a build",
+		"FROM nginx\n":                        "names no tag",
+		"FROM nginx@sha256:abc\n":             "names no tag",
+		"# nothing\n":                         "0 FROMs",
+		"ENV A=1\nFROM nginx:1.27\n":          "line 1 is ENV",
+		"FROM nginx:1.27\nARG LATE=1\n":       "line 2 is ARG",
+		"FROM localhost:5000/nginx\n":         "names no tag",
+	} {
+		if _, err := ImageOnly([]byte(content), nil); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: %v, want %q", content, err, want)
+		}
+	}
+}
