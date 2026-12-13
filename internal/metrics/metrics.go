@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/rollwright/waas/internal/notify"
-	"github.com/rollwright/waas/internal/ui/api"
 )
 
 // Delivery is one delivery of one service, as the endpoint receives it.
@@ -73,15 +72,19 @@ type Recorded struct {
 
 var _ Recorder = API{}
 
+// uiRecord is where the WaaS UI (rollwright/waas-ui) takes a delivery,
+// under its URL.
+const uiRecord = "/api/record"
+
 // Endpoint is where deliveries are recorded: the WaaS UI at uiURL (its
-// api.Record), or url as it is, for a system of your own. One or the
+// uiRecord), or url as it is, for a system of your own. One or the
 // other: both is an error. Neither is "": nothing is recorded.
 func Endpoint(uiURL, url string) (string, error) {
 	switch {
 	case uiURL != "" && url != "":
 		return "", fmt.Errorf("dashboards.deliveries: the WaaS UI and a custom endpoint are both set: record to one")
 	case uiURL != "":
-		return strings.TrimSuffix(uiURL, "/") + api.Record, nil
+		return strings.TrimSuffix(uiURL, "/") + uiRecord, nil
 	}
 	return url, nil
 }

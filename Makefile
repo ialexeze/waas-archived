@@ -12,9 +12,7 @@ WAAS_LDFLAGS := -X github.com/rollwright/waas/cmd/cli.Version=$(GIT_VERSION) \
 # The platforms a release ships, as os/arch.
 PLATFORMS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64
 
-UI_LDFLAGS := -X main.Version=$(GIT_VERSION)
-
-.PHONY: check fmt vet test e2e build dist clean release ui ui-check build-ui run-ui image-ui chart-check chart-ui manifest-ui vuln vuln-cli vuln-ui
+.PHONY: check fmt vet test e2e build dist clean release vuln
 
 # check is what a pull request must pass: formatted, vetted, tested.
 check: vet test
@@ -54,59 +52,12 @@ dist: clean
 clean:
 	rm -rf bin dist
 
-# ui builds the frontend into internal/ui/web/dist, where waas-ui embeds it.
-ui:
-	cd ui && npm ci --no-audit --no-fund && npm run build
-
-# ui-check typechecks the frontend.
-ui-check:
-	cd ui && npm ci --no-audit --no-fund && npm run typecheck
-
-# build-ui puts waas-ui, its frontend built and embedded, in bin/.
-build-ui: ui
-	CGO_ENABLED=0 go build -trimpath -ldflags "-s -w $(UI_LDFLAGS)" -o bin/waas-ui ./cmd/waas-ui
-
-# run-ui builds the UI and runs it here, in memory, with a key made for the
-# run: PORT (default 8080); SEED=1 records sample deliveries. Ctrl-C stops it.
-run-ui: build-ui
-	@PORT="$(PORT)" SEED="$(SEED)" LOGIN="$(LOGIN)" hack/run-ui.sh
-
-# image-ui builds the waas-ui image, tagged UI_IMAGE (default waas-ui:dev).
-UI_IMAGE ?= waas-ui:dev
-image-ui:
-	docker build -f cmd/waas-ui/Dockerfile --build-arg VERSION=$(GIT_VERSION) -t $(UI_IMAGE) .
-
-# vuln fails on a known vulnerability in the CLI or the UI: govulncheck on
-# their Go code, which reports only what the code can reach (the standard
-# library of the Go that builds it included), and Trivy on the UI's image, its
-# base and binary, for a CRITICAL or HIGH finding that has a fix.
+# vuln fails on a known vulnerability in the CLI: govulncheck on its Go
+# code, which reports only what the code can reach (the standard library of
+# the Go that builds it included).
 GOVULNCHECK ?= go run golang.org/x/vuln/cmd/govulncheck@v1.11.0
-TRIVY ?= trivy
-vuln: vuln-cli vuln-ui
-
-vuln-cli:
+vuln:
 	$(GOVULNCHECK) ./cmd/waas/...
-
-vuln-ui: image-ui
-	$(GOVULNCHECK) ./cmd/waas-ui/...
-	$(TRIVY) image --quiet --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 $(UI_IMAGE)
-
-# chart-check lints the waas-ui chart and renders it with every option on.
-chart-check:
-	helm lint charts/waas-ui -f charts/waas-ui/ci/test-values.yaml
-	helm template waas-ui charts/waas-ui -f charts/waas-ui/ci/test-values.yaml > /dev/null
-
-# chart-ui packages the waas-ui chart as VERSION (vX.Y.Z), its image the
-# same release, into dist/.
-chart-ui:
-	@test -n "$(VERSION)" || { echo "VERSION is required, such as v1.2.3"; exit 1; }
-	@mkdir -p dist
-	helm package charts/waas-ui --version "$(VERSION:v%=%)" --app-version "$(VERSION)" -d dist
-
-# manifest-ui renders the packaged chart (chart-ui) as one file for kubectl
-# apply, dist/waas-ui.yaml: in memory, its keys the Secret waas-ui-keys.
-manifest-ui: chart-ui
-	helm template waas-ui "dist/waas-ui-$(VERSION:v%=%).tgz" --set keys.secret=waas-ui-keys > dist/waas-ui.yaml
 
 # release tags VERSION (vX.Y.Z) on a commit off main whose references to
 # WaaS's own workflows, actions and files pin VERSION; pushing the tag

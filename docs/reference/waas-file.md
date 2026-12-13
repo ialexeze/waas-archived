@@ -83,7 +83,7 @@ dashboards:
 
 - **`gitops`** is the GitOps controller's view of the app the delivery wrote: `url` is a template of `{environment}`, `{app}` (the values file's name, `backend` for `backend.yaml`) and `{service}`. A service with `write: false` writes no app, so it has no such link.
 - **`deliveries`** is where each delivery that changed something or failed is recorded, and seen: one of `waas` and `custom`.
-  - **`waas`:** the [WaaS UI](../ui.md) at `url`. The record goes to `<url>/api/record`; the link is its page for the service in its environment.
+  - **`waas`:** the [WaaS UI](https://github.com/rollwright/waas-ui) at `url`. The record goes to `<url>/api/record`; the link is its page for the service in its environment.
   - **`custom`:** a system of your own, `name` its label. The record is posted to `url` as it is ([Recording deliveries](environment.md#recording-deliveries)); the link is `service_link`, a template of `{service}`, `{environment}`, `{status}`, `{image_tag}`, `{commit}` and `{run_id}`, else the `url` the endpoint answers with.
 
   ```yaml

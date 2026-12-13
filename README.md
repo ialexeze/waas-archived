@@ -104,7 +104,7 @@ The services file can also hold the platform's `policy`: rules a service can't o
 
 **An image updater** (Argo CD Image Updater, Flux's image automation). They watch a registry and write new tags back. They don't build or test the image, don't know which branch goes where, and can't tell production to take the image staging already runs instead of building a new one. WaaS does all of that before the tag is written.
 
-**A delivery platform.** WaaS adds no service to run (the [UI](docs/ui.md) is optional) and owns nothing but the image fields it writes. Your charts, your controller and your registry stay yours.
+**A delivery platform.** WaaS adds no service to run (the [UI](https://github.com/rollwright/waas-ui) is optional, and its own repository) and owns nothing but the image fields it writes. Your charts, your controller and your registry stay yours.
 
 ## Quick start
 

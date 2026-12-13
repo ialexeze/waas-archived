@@ -19,17 +19,6 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
-    # The WaaS UI's store tests run against a real PostgreSQL
-    services:
-      postgres:
-        image: postgres:17-alpine
-        env:
-          POSTGRES_PASSWORD: test
-        ports: ['5432:5432']
-        options: >-
-          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
-    env:
-      WAAS_UI_TEST_DATABASE_URL: postgres://postgres:test@localhost:5432/postgres?sslmode=disable
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -37,18 +26,8 @@ jobs:
           go-version-file: go.mod
       # The signing tests run the real cosign
       - uses: sigstore/cosign-installer@v4.1.4
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: ui/package-lock.json
       - name: Check
         run: make check
-      # waas-ui with its frontend built in (its image: the vuln job)
-      - name: Build the UI
-        run: make build-ui && bin/waas-ui --version
-      - name: Check the UI's chart
-        run: make chart-check
       # install.sh installs and verifies a real release
       - name: Install a release
         env:
@@ -56,8 +35,8 @@ jobs:
           WAAS_INSTALL_DIR: ${{ runner.temp }}/waas-bin
         run: sh install.sh && "$WAAS_INSTALL_DIR/waas" version
 
-  # Known vulnerabilities in the CLI and the UI, its image built and scanned:
-  # what a release would ship, caught before it merges.
+  # Known vulnerabilities in the CLI: what a release would ship, caught
+  # before it merges.
   vuln:
     runs-on: ubuntu-latest
     steps:
@@ -65,7 +44,6 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - uses: aquasecurity/setup-trivy@v0.3.1
       - name: Check for known vulnerabilities
         run: make vuln
 
