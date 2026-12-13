@@ -4,7 +4,7 @@ What each command writes for the CI that calls it: step outputs, the result file
 
 ## `waas plan`
 
-The plan is printed as JSON on stdout: its environment, and each service with what it will do (`action`: `build`, `import`, `promote` or `unchanged`). [`deliver --plan --service`](../../README.md#waas-deliver) reads it.
+The plan is printed as JSON on stdout: its environment, and each service with what it will do (`action`: `build`, `import`, `promote` or `unchanged`). [`deliver --plan --service`](cli.md#waas-deliver) reads it.
 
 | Output | What it is |
 |---|---|
