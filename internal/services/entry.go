@@ -3,6 +3,8 @@ package services
 import (
 	"encoding/json"
 	"fmt"
+
+	"github.com/rollwright/waas/internal/policy"
 )
 
 // Entry is one service as the file declares it: a map, so that it reaches
@@ -38,6 +40,7 @@ const (
 	fieldNext         = "next"
 	fieldReason       = "reason"
 	fieldPreflight    = "preflight"
+	fieldPolicy       = "policy"
 )
 
 // DeliveryName is the service's values key and image name in the plan's
@@ -98,6 +101,23 @@ func (e Entry) Preflighted() bool { return e.fields().Bool(fieldPreflight) }
 
 // SetPreflighted records that the plan checked them.
 func (e Entry) SetPreflighted() { e[fieldPreflight] = true }
+
+// Findings are what the policy found of the service's delivery.
+func (e Entry) Findings() []policy.Finding {
+	var out []policy.Finding
+	raw, err := json.Marshal(e[fieldPolicy])
+	if err != nil || json.Unmarshal(raw, &out) != nil {
+		return nil
+	}
+	return out
+}
+
+// SetFindings records them; none, nothing.
+func (e Entry) SetFindings(fs []policy.Finding) {
+	if len(fs) > 0 {
+		e[fieldPolicy] = fs
+	}
+}
 
 // targetOf is a target as PlanPush sets it, or read back from JSON (a plan
 // file): either way, through its JSON.

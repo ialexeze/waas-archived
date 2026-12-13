@@ -23,6 +23,15 @@ type Signing struct {
 	// recorded in Sigstore's public transparency log, with the image digest
 	// and the identity's organization, repository and workflow.
 	Keyless *Keyless `json:"keyless,omitempty"`
+	// SBOM is whether each signed image also gets its SBOM, attested the
+	// same way; nil, it does. false is the platform's to set, where
+	// attesting costs too much.
+	SBOM *bool `json:"sbom,omitempty"`
+}
+
+// AttestsSBOM says whether signed images carry their SBOM.
+func (s *Signing) AttestsSBOM() bool {
+	return s != nil && (s.SBOM == nil || *s.SBOM)
 }
 
 // Keyless is keyless signing, and what a keyless signature must come from to
@@ -53,6 +62,10 @@ func parseSigning(md object) *Signing {
 		return nil
 	}
 	s := &Signing{}
+	if sg.Has("sbom") {
+		b := sg.Bool("sbom")
+		s.SBOM = &b
+	}
 	if _, set := sg.m["key"]; set {
 		if s.Key = sg.Text("key"); s.Key == "" {
 			sg.add("%s must be a cosign key reference, such as gcpkms://...", sg.path("key"))

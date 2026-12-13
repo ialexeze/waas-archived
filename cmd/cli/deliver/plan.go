@@ -4,9 +4,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strconv"
+	"time"
 
 	"github.com/spf13/pflag"
 
+	dl "github.com/rollwright/waas/internal/deliver"
 	"github.com/rollwright/waas/internal/services"
 )
 
@@ -16,21 +19,23 @@ import (
 // written, its tests, the environment it promotes from (unless it sets
 // "promote": false), the signing, and, when an online plan checked its
 // pushes, no preflight. A flag given wins.
-func fromPlan(fs *pflag.FlagSet, file, entry string) error {
+//
+// It returns the plan and the service's entry, for the policy.
+func fromPlan(fs *pflag.FlagSet, file, entry string) (*services.Plan, services.Entry, error) {
 	raw, err := os.ReadFile(file)
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
 	var p services.Plan
 	if err := json.Unmarshal(raw, &p); err != nil {
-		return fmt.Errorf("--plan %s: %w", file, err)
+		return nil, nil, fmt.Errorf("--plan %s: %w", file, err)
 	}
 	// The GitOps repository's waas.yaml, as the plan read it.
 	if err := p.Config.Apply(fs); err != nil {
-		return fmt.Errorf("--plan %s: %w", file, err)
+		return nil, nil, fmt.Errorf("--plan %s: %w", file, err)
 	}
 	if !p.Deliver {
-		return fmt.Errorf("--plan %s: the branch %s delivers nowhere", file, p.Branch)
+		return nil, nil, fmt.Errorf("--plan %s: the branch %s delivers nowhere", file, p.Branch)
 	}
 	var e services.Entry
 	for _, s := range p.Services {
@@ -39,7 +44,10 @@ func fromPlan(fs *pflag.FlagSet, file, entry string) error {
 		}
 	}
 	if e == nil {
-		return fmt.Errorf("--plan %s: no service %q in %s", file, entry, p.Name)
+		return nil, nil, fmt.Errorf("--plan %s: no service %q in %s", file, entry, p.Name)
+	}
+	if err := dl.Recheck(&p, e, ".", time.Now()); err != nil {
+		return nil, nil, fmt.Errorf("--plan %s: %w", file, err)
 	}
 	asJSON := func(key string) string {
 		v, ok := e[key]
@@ -80,6 +88,7 @@ func fromPlan(fs *pflag.FlagSet, file, entry string) error {
 			set = append(set, [2]string{"signing-keyless", "true"},
 				[2]string{"signing-identity", k.Identity}, [2]string{"signing-issuer", k.Issuer})
 		}
+		set = append(set, [2]string{"sbom", strconv.FormatBool(s.AttestsSBOM())})
 	}
 	if c := e.Change(); c.Action != "" {
 		b, _ := json.Marshal(c)
@@ -93,8 +102,8 @@ func fromPlan(fs *pflag.FlagSet, file, entry string) error {
 			continue
 		}
 		if err := fs.Set(kv[0], kv[1]); err != nil {
-			return fmt.Errorf("--plan %s: %s: %w", file, kv[0], err)
+			return nil, nil, fmt.Errorf("--plan %s: %s: %w", file, kv[0], err)
 		}
 	}
-	return nil
+	return &p, e, nil
 }

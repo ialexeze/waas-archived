@@ -31,7 +31,7 @@ waas notify --results results                                                   
 </p>
 
 - **Plan.** Resolves what each service should do: remain unchanged, promote an existing image or build a new one. Checks configuration, delivery rules and permissions before anything runs.
-- **Deliver.** Executes one service's plan. Promotes or builds, tests, pushes and signs the image, then updates its image reference in GitOps.
+- **Deliver.** Executes one service's plan. Promotes or builds, tests, pushes and signs the image, attests its SBOM, then updates its image reference in GitOps.
 - **Notify.** Optionally sends one Slack summary of the run, including changed and failed services.
 
 A plan is a decision. A delivery carries it out. The GitOps commit is the result. The GitHub workflow, the GitLab template and a shell loop all run these same commands; your CI only decides when.
@@ -83,14 +83,15 @@ Push to `shop-api`'s `dev` branch, and `api` is built and its tag written to `ap
 
 ```yaml
 # waas.yaml
-gitops: { repo: acme/gitops }
 services: { dir: services, catalog: services }
 registry: europe-docker.pkg.dev/acme/images
 deliver:
   dashboard_url: https://argocd.acme.dev/applications/argocd/{app}-{environment}
 ```
 
-A repository can keep a `waas.yaml` of its own, laid over the platform's: where the GitOps repository is, whether it delivers one service. `waas plan` and `waas deliver` read what they need from it (`-f` names another), and a flag given wins over both. [The `waas.yaml` reference](docs/reference/waas-file.md) has every field.
+A repository can keep a `waas.yaml` of its own, laid over the platform's: where the GitOps repository is (`gitops: { repo: acme/gitops }`, which only a repository's own file can say, since it's read before the GitOps repository), whether it delivers one service. `waas plan` and `waas deliver` read what they need from it (`-f` names another), and a flag given wins over both. [The `waas.yaml` reference](docs/reference/waas-file.md) has every field.
+
+The services file can also hold the platform's `policy`: rules a service can't override, such as the base images a Dockerfile may build from. `plan` checks them before anything is built. Each rule warns or denies, and one denial stops the run. Only the platform excuses a service, with an exception that expires. [Policy](docs/reference/services-file.md#policy) has the rules.
 
 ## Why not something you already have?
 
@@ -143,6 +144,12 @@ workflow:
     - if: $CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "dev"
 include:
   - remote: https://raw.githubusercontent.com/rollwright/waas/v0/gitlab/delivery.yml
+```
+
+```yaml
+# waas.yaml
+gitops: { repo: acme/gitops }
+services: { from: gitops }
 ```
 
 A push to `dev` or `main` runs `waas-plan`, then a child pipeline with a `deliver <name>` job per service that changes and one `notify`. [`examples/gitlab`](examples/gitlab/) is a complete project; every variable is in [the environment reference](docs/reference/environment.md#gitlab-variables).

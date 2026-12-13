@@ -29,6 +29,8 @@ services:
 
 `waas validate` checks a file and lists every problem at once: first its shape (a field the file doesn't declare, or a value of the wrong kind, each with the line it is on), then, once that is right, what it says. `plan` and `deliver` check what they read the same way.
 
+The GitOps repository's file may also hold a `policy`: the platform's rules for what may be delivered ([Policy](#policy)).
+
 A field this page doesn't list is refused, so a misspelt one never goes unnoticed. A team's own fields go under `extra`, on an entry, a repository or the metadata ([Your own fields](#your-own-fields)).
 
 ## `metadata`
@@ -212,4 +214,69 @@ signing:
 - **Keyless** signs with the CI's OIDC identity: in GitHub Actions the job's token (`id-token: write`), elsewhere `$SIGSTORE_ID_TOKEN` (in GitLab, an `id_tokens` entry with the audience `sigstore`). A signature is trusted when a workflow of the same repository made it; `identity` (a regular expression of the signing workflows) and `issuer` narrow it, and delivering from GitLab, set them to GitLab's. Each signature is recorded in Sigstore's public transparency log; for private repositories, prefer a key.
 - **A key** (any cosign key reference) keeps signatures in the registry, with nothing in a public log. The delivery's credentials need to sign with it.
 
-From the GitOps repository to the cluster, an admission controller that reads cosign signatures (Kyverno's `verifyImages`, Sigstore's policy-controller) can refuse unsigned images, with the same key or identity.
+**Every signed image carries its SBOM.** After signing, `deliver` has [Trivy](https://trivy.dev) read the pushed image's SBOM from the registry, in CycloneDX, and attests it with `cosign attest --type cyclonedx`, signed the same way (a promoted image gets its own). Without its attestation nothing is delivered. `sbom: false` turns it off, where attesting costs too much; `deliver --sbom=false` does too. The CI installs Trivy when the plan signs with an SBOM (the GitHub action and the GitLab template do); elsewhere `trivy` must be on `PATH`.
+
+```yaml
+signing:
+  key: gcpkms://…
+  sbom: false                      # sign, without the SBOM
+```
+
+From the GitOps repository to the cluster, an admission controller that reads cosign signatures (Kyverno's `verifyImages`, Sigstore's policy-controller) can refuse unsigned images, with the same key or identity, and require the SBOM attestation (`cosign verify-attestation --type cyclonedx`).
+
+## Policy
+
+`policy` is the platform's rules for what may be delivered: rules a service can't override, checked before anything is built. It sits at the top of the file, beside `metadata`, and only a services file in the GitOps repository may hold it (`--services-from gitops`): a repository's own file with a `policy` is an error, since a team would otherwise be checked against rules it can edit.
+
+```yaml
+policy:
+  on_violation: warn                 # every rule's, unless it sets its own: warn, deny or off
+  base_images:
+    on_violation: deny
+    allow:
+      - { image: mcr.microsoft.com/dotnet/aspnet, version: ">= 8.0, < 11" }
+      - { image: nginx, version: "^1.27" }
+      - { image: gcr.io/distroless/* }   # any image under it, any tag
+    environments:
+      staging: { on_violation: warn }  # an environment's own
+  exceptions:
+    - { service: legacy-api, rule: base_images, reason: "on .NET 6 until the migration", until: 2027-03-31 }
+```
+
+| Field | What it is |
+|---|---|
+| `on_violation` | what a violation does: `warn` reports it, `deny` stops the run, `off` doesn't check. Default `warn` |
+| `<rule>.on_violation` | the rule's own, over the policy's |
+| `<rule>.environments.<name>.on_violation` | the rule's in one environment, over the rule's |
+| `exceptions` | services excused from a rule: `service` (its name in the file), `rule`, `reason` and `until` (YYYY-MM-DD; excused through that day), all required |
+
+**`base_images`** is the images a service's Dockerfile may build from. `allow` lists them:
+
+- **`image`:** a reference without a tag (`nginx` is `docker.io/library/nginx`), or a prefix ending in `/*`.
+- **`version`:** a constraint on the tag's version, in [Masterminds semver](https://github.com/Masterminds/semver) syntax: `^1.27` (1.27 or later, under 2), `~1.27` (patches of 1.27), `>= 8.0, < 11`, `= 1.27.3`. Terraform's `~>` is refused, since Masterminds would read it differently. Without a version, any tag.
+
+The tag's version is its leading digits: `8.0-alpine` is 8.0, `v1.27.3-bookworm` is 1.27.3. Every `FROM` of the stage built (`docker_target`, else the last) and of the stages it reads (`FROM <stage>`, `COPY --from`, `RUN --mount=from=`) is checked, with the build arguments the delivery passes filled in over the `ARG` defaults. An earlier stage and `scratch` aren't images. A tag without a version, or a digest alone, can't meet a `version`.
+
+**`image_scan`** scans the image a delivery builds for known vulnerabilities, with [Trivy](https://trivy.dev), after it's built and before it's pushed: a denial pushes nothing. The CI installs Trivy only when the policy has `image_scan` (the GitHub action and the GitLab template do); elsewhere `trivy` must be on `PATH`.
+
+```yaml
+policy:
+  image_scan:
+    on_violation: deny
+    trivy: v0.77.0                     # the release to install; default the latest
+    severity: [CRITICAL, HIGH]         # what counts; this is the default
+    ignore_unfixed: true               # skip what has no fix yet; default false
+    ignore_files:
+      api: security/api.trivyignore    # in the GitOps repository, by service
+```
+
+| Field | What it is |
+|---|---|
+| `trivy` | the Trivy release, `vX.Y.Z`; without it, the latest |
+| `severity` | the severities that count: `UNKNOWN`, `LOW`, `MEDIUM`, `HIGH`, `CRITICAL`. Default `[CRITICAL, HIGH]` |
+| `ignore_unfixed` | skip vulnerabilities without a fixed version |
+| `ignore_files.<service>` | a [`.trivyignore`](https://trivy.dev/latest/docs/configuration/filtering/) for the service, a path in the GitOps repository |
+
+A service's ignore file lives in the GitOps repository, where the platform reviews it (a `CODEOWNERS` entry for its directory), never in the service's repository: Trivy is always given one, an empty file when the service has none, so a repository's own `.trivyignore` is never read. The finding names the vulnerabilities, the most severe first, with the version that fixes each. `WAAS_TRIVY_CACHE` keeps Trivy's database between runs.
+
+**When it's checked:** `base_images` is checked by `plan`, for every service that changes, before anything is built. Each finding is reported where the CI shows it (GitHub: the summary's Policy section and annotations on the run; elsewhere, the log) and carried on its service in the plan; `policy_warnings` counts the warnings. One denial stops the whole run: nothing delivers, so a monorepo commit never delivers in part. `deliver --plan` checks its service again before it builds. A `deliver` without a plan reads no services file, and no policy applies to it. `image_scan` runs in each delivery instead, since only the delivery has the image: its denial fails that service's delivery, and the others go on.

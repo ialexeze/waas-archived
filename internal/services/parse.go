@@ -111,6 +111,7 @@ func Parse(path string, raw []byte) (*File, error) {
 	if md, ok := root.Object("metadata", "an object"); ok {
 		parseMetadata(f, md)
 	}
+	f.Policy = parsePolicy(root)
 	checkBranches(f, inv.add)
 
 	if len(inv.Problems) > 0 {

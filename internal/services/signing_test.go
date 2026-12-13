@@ -19,6 +19,13 @@ func TestSigning(t *testing.T) {
 	if err != nil || s.Key == "" || s.Keyless != nil {
 		t.Errorf("key: %+v, %v", s, err)
 	}
+	// A signed image carries its SBOM unless the platform says not.
+	if !s.AttestsSBOM() || (*Signing)(nil).AttestsSBOM() {
+		t.Error("the SBOM is on by default, and off unsigned")
+	}
+	if s, err := signingOf(t, `{"key": "k", "sbom": false}`); err != nil || s.AttestsSBOM() {
+		t.Errorf("sbom false: %+v, %v", s, err)
+	}
 
 	// Enabled alone: GitHub's issuer and any workflow; the repository is
 	// checked when verifying.
@@ -51,6 +58,7 @@ func TestSigning_Problems(t *testing.T) {
 		"enabled not bool":   {`{"keyless": {"enabled": "yes"}}`, "true or false"},
 		"bad identity":       {`{"keyless": {"enabled": true, "identity": "("}}`, "regular expression"},
 		"unknown keyless":    {`{"keyless": {"enabled": true, "subject": "x"}}`, "unknown field \"subject\""},
+		"sbom not bool":      {`{"key": "k", "sbom": "no"}`, "true or false"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := signingOf(t, tc.signing); err == nil || !strings.Contains(err.Error(), tc.want) {

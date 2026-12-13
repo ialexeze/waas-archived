@@ -58,6 +58,9 @@ const (
 	// neither --gitlab-include nor waas.yaml names one: the GitLab
 	// template's own deliver.yml.
 	GitLabInclude = "WAAS_GITLAB_INCLUDE"
+	// TrivyCache is Trivy's cache directory, its vulnerability database,
+	// for a CI to keep between runs; unset, Trivy's own.
+	TrivyCache = "WAAS_TRIVY_CACHE"
 	// Merged, true or false, says whether a push is a merged pull or merge
 	// request's, instead of asking the CI.
 	Merged = "WAAS_MERGED"

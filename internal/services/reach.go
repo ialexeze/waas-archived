@@ -63,6 +63,9 @@ func (r Request) Reach(from, base, dir string, reachable bool) (Request, error) 
 	return r, nil
 }
 
+// inGitOps says r's files are read from the GitOps repository.
+func (r Request) inGitOps() bool { return r.Root != "" }
+
 // shown is path as r names it: relative to Root, when set.
 func (r Request) shown(path string) string {
 	if r.Root == "" {

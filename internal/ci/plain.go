@@ -64,6 +64,15 @@ func (p *Plain) Summary(markdown string) error {
 	return err
 }
 
+// Annotate writes the annotation to the log, Out.
+func (p *Plain) Annotate(level Level, title, message string) error {
+	if p.Out == nil {
+		return nil
+	}
+	_, err := io.WriteString(p.Out, logLine(level, title, message))
+	return err
+}
+
 // or is key's value, else git's answer for what.
 func (p *Plain) or(key, what string) string {
 	if v := p.env(key); v != "" {

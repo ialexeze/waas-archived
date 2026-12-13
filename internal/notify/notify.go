@@ -35,6 +35,9 @@ type Message struct {
 	Commit, CommitURL, RunURL string
 	// Mention is who is called: @channel, @here, a user id, or "" for no one.
 	Mention string
+	// PolicyWarnings are how many of the policy's findings warn, for the
+	// people reading to see them while a rule only warns.
+	PolicyWarnings int
 }
 
 // Headline is the status with its mark: ✅ Delivery succeeded.
@@ -63,6 +66,13 @@ func (m Message) Text() string {
 	fmt.Fprintf(&b, "Status: %s\n", m.Headline())
 	for _, s := range m.Services {
 		fmt.Fprintf(&b, "• %s\n", s)
+	}
+	if n := m.PolicyWarnings; n > 0 {
+		what := "policy warnings"
+		if n == 1 {
+			what = "policy warning"
+		}
+		fmt.Fprintf(&b, "⚠️ %d %s: see the run's Policy section\n", n, what)
 	}
 	if m.Actor != "" {
 		fmt.Fprintf(&b, "\nTriggered by: @%s\n", m.Actor)

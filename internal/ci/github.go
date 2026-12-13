@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	neturl "net/url"
 	"os"
@@ -23,6 +24,9 @@ type GitHub struct {
 	Getenv func(string) string
 	// Client asks for the OIDC token; nil is http.DefaultClient.
 	Client *http.Client
+	// Out gets workflow commands (annotations): stderr, so they never land
+	// in a command's output. nil: none are written.
+	Out io.Writer
 }
 
 var _ Context = GitHub{}
@@ -97,6 +101,26 @@ func (g GitHub) Summary(markdown string) error {
 		return nil
 	}
 	return appendTo(path, markdown+"\n")
+}
+
+// Annotate writes a workflow command, ::warning or ::error, which GitHub
+// shows on the run's page.
+func (g GitHub) Annotate(level Level, title, message string) error {
+	if g.Out == nil {
+		return nil
+	}
+	_, err := fmt.Fprintf(g.Out, "::%s title=%s::%s\n", level, escapeProperty(title), escapeData(message))
+	return err
+}
+
+// escapeData escapes a workflow command's message.
+func escapeData(s string) string {
+	return strings.NewReplacer("%", "%25", "\r", "%0D", "\n", "%0A").Replace(s)
+}
+
+// escapeProperty escapes a workflow command's property value.
+func escapeProperty(s string) string {
+	return strings.NewReplacer("%", "%25", "\r", "%0D", "\n", "%0A", ":", "%3A", ",", "%2C").Replace(s)
 }
 
 func appendTo(path, text string) error {

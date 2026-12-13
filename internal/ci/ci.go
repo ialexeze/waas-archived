@@ -37,6 +37,9 @@ type Context interface {
 	Output(values ...[2]string) error
 	// Summary adds markdown to the run's summary.
 	Summary(markdown string) error
+	// Annotate reports a warning or an error on the run, where the CI shows
+	// them: GitHub on the run's page, elsewhere in the log.
+	Annotate(level Level, title, message string) error
 	// IDToken is the run's OIDC token for audience ("" is the CI's default
 	// audience), for signing in without a stored secret.
 	IDToken(ctx context.Context, audience string) (string, error)
@@ -60,6 +63,23 @@ type Event struct {
 	CommitURL string
 }
 
+// Level is how serious an annotation is.
+type Level string
+
+const (
+	Warning Level = "warning"
+	Error   Level = "error"
+)
+
+// logLine is an annotation as a log line: ⚠️ or ❌, the title, the message.
+func logLine(level Level, title, message string) string {
+	mark := "⚠️"
+	if level == Error {
+		mark = "❌"
+	}
+	return mark + " " + title + ": " + message + "\n"
+}
+
 // Names are the CIs New knows.
 var Names = []string{GitHubName, GitLabName, PlainName}
 
@@ -70,7 +90,7 @@ func New(name string, getenv func(string) string, out io.Writer) (Context, error
 	case "":
 		return Detect(getenv, out), nil
 	case GitHubName:
-		return GitHub{Getenv: getenv}, nil
+		return GitHub{Getenv: getenv, Out: out}, nil
 	case GitLabName:
 		return GitLab{Getenv: getenv, Out: out}, nil
 	case PlainName:
@@ -86,7 +106,7 @@ func Detect(getenv func(string) string, out io.Writer) Context {
 		getenv = os.Getenv
 	}
 	if getenv("GITHUB_ACTIONS") == "true" {
-		return GitHub{Getenv: getenv}
+		return GitHub{Getenv: getenv, Out: out}
 	}
 	if getenv("GITLAB_CI") == "true" {
 		return GitLab{Getenv: getenv, Out: out}

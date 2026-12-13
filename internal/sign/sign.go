@@ -18,9 +18,13 @@ import (
 	"github.com/rollwright/waas/internal/command"
 )
 
-// Signer signs an image, given by digest: name@sha256:….
+// Signer signs an image, given by digest: name@sha256:…, and attests its
+// SBOM.
 type Signer interface {
 	Sign(ctx context.Context, ref string) error
+	// Attest attaches the image's SBOM, the CycloneDX file sbom, as an
+	// attestation signed the way the image is.
+	Attest(ctx context.Context, ref, sbom string) error
 }
 
 // Verifier checks an image's signature, given by digest. An image without
@@ -44,6 +48,11 @@ var (
 // one, so the config is turned off: cosign 2.6 or later.
 func (k Key) Sign(ctx context.Context, ref string) error {
 	return cosign(ctx, "sign", "--yes", "--key", k.Ref, "--use-signing-config=false", "--tlog-upload=false", ref)
+}
+
+func (k Key) Attest(ctx context.Context, ref, sbom string) error {
+	return cosign(ctx, "attest", "--yes", "--key", k.Ref, "--use-signing-config=false", "--tlog-upload=false",
+		"--type", "cyclonedx", "--predicate", sbom, ref)
 }
 
 func (k Key) Verify(ctx context.Context, ref string) error {
@@ -73,6 +82,10 @@ func (Keyless) Sign(ctx context.Context, ref string) error {
 	return cosign(ctx, "sign", "--yes", ref)
 }
 
+func (Keyless) Attest(ctx context.Context, ref, sbom string) error {
+	return cosign(ctx, "attest", "--yes", "--type", "cyclonedx", "--predicate", sbom, ref)
+}
+
 func (k Keyless) Verify(ctx context.Context, ref string) error {
 	if k.Identity == "" || k.Issuer == "" {
 		return fmt.Errorf("verifying keyless needs the signer's identity and issuer")
@@ -92,8 +105,9 @@ var (
 	_ Verifier = None{}
 )
 
-func (None) Sign(context.Context, string) error   { return nil }
-func (None) Verify(context.Context, string) error { return nil }
+func (None) Sign(context.Context, string) error           { return nil }
+func (None) Attest(context.Context, string, string) error { return nil }
+func (None) Verify(context.Context, string) error         { return nil }
 
 // cosign runs cosign; failing, the error names the command and ends with
 // its output.

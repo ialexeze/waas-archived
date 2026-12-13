@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -18,6 +19,7 @@ import (
 	"github.com/rollwright/waas/internal/env"
 	"github.com/rollwright/waas/internal/gitops"
 	pl "github.com/rollwright/waas/internal/pipeline"
+	"github.com/rollwright/waas/internal/policy"
 	"github.com/rollwright/waas/internal/registry"
 	"github.com/rollwright/waas/internal/services"
 	"github.com/rollwright/waas/internal/source"
@@ -105,6 +107,15 @@ and checks both take pushes before any delivery starts.`,
 					return err
 				}
 			}
+			// The platform's rules, on what changes: a denial stops the
+			// whole run.
+			findings := dl.CheckPolicy(p, ".", time.Now())
+			if err := cmdutil.ReportPolicy(c, findings); err != nil {
+				return err
+			}
+			if policy.Denied(findings) {
+				return fmt.Errorf("plan: the policy denies this run (%d denied, see the Policy section); nothing delivers", policy.Count(findings, policy.Deny))
+			}
 			work := p.Work()
 			list, _ := json.Marshal(work)
 			from := services.Environment{}
@@ -121,6 +132,7 @@ and checks both take pushes before any delivery starts.`,
 				[2]string{"matrix", string(list)},
 				[2]string{"promote_from_environment", from.Name},
 				[2]string{"promote_from_domain", from.Domain},
+				[2]string{"policy_warnings", strconv.Itoa(policy.Count(findings, policy.Warn))},
 			)
 			outs = append(outs, signingOutputs(p.Signing)...)
 			if err := c.Output(outs...); err != nil {

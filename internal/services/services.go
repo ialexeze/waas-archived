@@ -26,6 +26,8 @@ package services
 import (
 	"errors"
 	"os"
+
+	"github.com/rollwright/waas/internal/policy"
 )
 
 // DefaultEnvironments are the environments an entry delivers to when neither
@@ -50,6 +52,8 @@ type File struct {
 	// DeliverOn is metadata.deliver_on, which pushes deliver to an
 	// environment that doesn't say: DefaultDeliverOn when unset.
 	DeliverOn *DeliverOn
+	// Policy is the platform's rules, "policy"; nil when the file has none.
+	Policy *policy.Policy
 }
 
 // Invalid is a services file that can't be used, with every reason.

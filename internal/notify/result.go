@@ -28,6 +28,9 @@ type Result struct {
 	Duration int    `json:"duration"`
 	// ServiceType is the service's type, for its record.
 	ServiceType string `json:"service_type,omitempty"`
+	// PolicyWarnings are how many of the policy's findings of the delivery
+	// warn: the plan's of the service, and its image scan's.
+	PolicyWarnings int `json:"policy_warnings,omitempty"`
 }
 
 // ReadOne is the result in file.
@@ -105,6 +108,9 @@ type Run struct {
 	Environment string
 	// Lines is each delivery's line, by service.
 	Lines []string
+	// PolicyWarnings are how many of the policy's findings warn, every
+	// delivery's.
+	PolicyWarnings int
 }
 
 // Expect adds a failed result for each service in want that results lack:
@@ -136,6 +142,7 @@ func Overall(results []Result, job string) Run {
 			run.Status = Failure
 		}
 		run.Lines = append(run.Lines, r.Line())
+		run.PolicyWarnings += r.PolicyWarnings
 	}
 	switch {
 	case run.Status == Failure, job == Failure:

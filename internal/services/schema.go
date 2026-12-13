@@ -15,6 +15,43 @@ type fileSchema struct {
 	Metadata     *metadataSchema             `yaml:"metadata"`
 	Repositories map[string]repositorySchema `yaml:"repositories"`
 	Services     []entrySchema               `yaml:"services"`
+	Policy       *policySchema               `yaml:"policy"`
+}
+
+// policySchema is the platform's rules: see package policy.
+type policySchema struct {
+	OnViolation string            `yaml:"on_violation"`
+	BaseImages  *baseImagesSchema `yaml:"base_images"`
+	ImageScan   *imageScanSchema  `yaml:"image_scan"`
+	Exceptions  []struct {
+		Service string `yaml:"service"`
+		Rule    string `yaml:"rule"`
+		Reason  string `yaml:"reason"`
+		Until   string `yaml:"until"`
+	} `yaml:"exceptions"`
+}
+
+type ruleSchema struct {
+	OnViolation  string `yaml:"on_violation"`
+	Environments map[string]struct {
+		OnViolation string `yaml:"on_violation"`
+	} `yaml:"environments"`
+}
+
+type imageScanSchema struct {
+	ruleSchema    `yaml:",inline"`
+	Trivy         string            `yaml:"trivy"`
+	Severity      []string          `yaml:"severity"`
+	IgnoreUnfixed bool              `yaml:"ignore_unfixed"`
+	IgnoreFiles   map[string]string `yaml:"ignore_files"`
+}
+
+type baseImagesSchema struct {
+	ruleSchema `yaml:",inline"`
+	Allow      []struct {
+		Image   string `yaml:"image"`
+		Version string `yaml:"version"`
+	} `yaml:"allow"`
 }
 
 type metadataSchema struct {
@@ -111,6 +148,7 @@ func (d *deliverOnSchema) UnmarshalYAML(n *yaml.Node) error {
 
 type signingSchema struct {
 	Key     string `yaml:"key"`
+	SBOM    *bool  `yaml:"sbom"`
 	Keyless *struct {
 		Enabled  bool   `yaml:"enabled"`
 		Identity string `yaml:"identity"`
