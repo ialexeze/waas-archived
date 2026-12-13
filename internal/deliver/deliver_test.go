@@ -28,6 +28,7 @@ type fakes struct {
 	pushErr   error
 	canPush   error
 	signErr   error
+	attestErr error
 	verifyErr error
 	testErr   error
 	changed   int // files differing, for promotion
@@ -74,6 +75,14 @@ func (f *fakes) Changed(context.Context, string, string) (int, error) { return f
 type signer struct{ f *fakes }
 
 func (s signer) Sign(_ context.Context, ref string) error { s.f.add("sign " + ref); return s.f.signErr }
+func (s signer) Attest(_ context.Context, ref, sbom string) error {
+	raw, err := os.ReadFile(sbom)
+	if err != nil {
+		return err
+	}
+	s.f.add("attest " + ref + " " + string(raw))
+	return s.f.attestErr
+}
 func (s signer) Verify(_ context.Context, ref string) error {
 	s.f.add("verify " + ref)
 	return s.f.verifyErr

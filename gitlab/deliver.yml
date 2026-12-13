@@ -33,10 +33,11 @@ variables:
     WAAS_API_ID_TOKEN:
       aud: $WAAS_API_AUDIENCE
   script:
-    # Trivy scans the image, when the platform's policy has image_scan: the
-    # release it names, or the latest.
+    # Trivy scans the image, when the platform's policy has image_scan, and
+    # writes the SBOM a signed image carries: the release the policy names,
+    # or the latest.
     - |
-      if jq -e '.policy.image_scan' plan.json >/dev/null; then
+      if jq -e '.policy.image_scan or (.signing != null and .signing.sbom != false)' plan.json >/dev/null; then
         trivy_version="$(jq -r '.policy.image_scan.trivy // ""' plan.json)"
         curl -sfL --retry 3 https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin $trivy_version
       fi

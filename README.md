@@ -31,7 +31,7 @@ waas notify --results results                                                   
 </p>
 
 - **Plan.** Resolves what each service should do: remain unchanged, promote an existing image or build a new one. Checks configuration, delivery rules and permissions before anything runs.
-- **Deliver.** Executes one service's plan. Promotes or builds, tests, pushes and signs the image, then updates its image reference in GitOps.
+- **Deliver.** Executes one service's plan. Promotes or builds, tests, pushes and signs the image, attests its SBOM, then updates its image reference in GitOps.
 - **Notify.** Optionally sends one Slack summary of the run, including changed and failed services.
 
 A plan is a decision. A delivery carries it out. The GitOps commit is the result. The GitHub workflow, the GitLab template and a shell loop all run these same commands; your CI only decides when.

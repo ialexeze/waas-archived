@@ -47,7 +47,7 @@ func TestFromPlan(t *testing.T) {
 		"gitops":               `{"key":".services.web-shop","path":"environment/production"}`,
 		"promote-from-service": "web-shop-staging", "promote-from-environment": "staging",
 		"promote-from-gitops": `{"path":"environment/staging"}`, "signing-keyless": "true",
-		"signing-identity": "^https://github.com/acme/", "signing-issuer": "https://issuer", "tests": "",
+		"signing-identity": "^https://github.com/acme/", "signing-issuer": "https://issuer", "sbom": "true", "tests": "",
 		// An online plan's decision, and the tag it decided with.
 		"planned": `{"action":"build","current":"build-8-sha-1111111","next":"build-9-sha-0bf6e22"}`, "tag": "build-9-sha-0bf6e22",
 		// The GitOps repository's waas.yaml, as the plan read it.

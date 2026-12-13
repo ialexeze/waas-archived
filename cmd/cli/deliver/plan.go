@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strconv"
 	"time"
 
 	"github.com/spf13/pflag"
@@ -87,6 +88,7 @@ func fromPlan(fs *pflag.FlagSet, file, entry string) (*services.Plan, services.E
 			set = append(set, [2]string{"signing-keyless", "true"},
 				[2]string{"signing-identity", k.Identity}, [2]string{"signing-issuer", k.Issuer})
 		}
+		set = append(set, [2]string{"sbom", strconv.FormatBool(s.AttestsSBOM())})
 	}
 	if c := e.Change(); c.Action != "" {
 		b, _ := json.Marshal(c)

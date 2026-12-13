@@ -18,6 +18,15 @@ func TestTrivy_Command(t *testing.T) {
 	}
 }
 
+// The SBOM is read from the registry: what was pushed, not the local image.
+func TestTrivy_SBOMCommand(t *testing.T) {
+	got := Trivy{CacheDir: "/cache"}.SBOMCommand("reg/api@sha256:00").Args
+	want := []string{"trivy", "image", "--quiet", "--format", "cyclonedx", "--image-src", "remote", "--cache-dir", "/cache", "reg/api@sha256:00"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("\n got %q\nwant %q", got, want)
+	}
+}
+
 func TestParse(t *testing.T) {
 	got, err := Parse([]byte(`{"Results": [
 		{"Target": "alpine", "Vulnerabilities": [{"VulnerabilityID": "CVE-1", "PkgName": "openssl", "InstalledVersion": "3.0.1", "FixedVersion": "3.0.2", "Severity": "CRITICAL"}]},

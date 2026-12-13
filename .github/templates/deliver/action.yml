@@ -61,15 +61,16 @@ runs:
           echo "$JIG_INSTALL_DIR" >> "$GITHUB_PATH"
         fi
 
-    # Trivy scans the image, when the platform's policy has image_scan: the
-    # release it names, or the latest.
+    # Trivy scans the image, when the platform's policy has image_scan, and
+    # writes the SBOM a signed image carries: the release the policy names,
+    # or the latest.
     - name: Find the Trivy release
       id: trivy
       shell: bash
       run: |
         set -euo pipefail
         plan="$RUNNER_TEMP/waas-plan/plan.json"
-        if jq -e '.policy.image_scan' "$plan" > /dev/null; then
+        if jq -e '.policy.image_scan or (.signing != null and .signing.sbom != false)' "$plan" > /dev/null; then
           echo "version=$(jq -r '.policy.image_scan.trivy // "latest"' "$plan")" >> "$GITHUB_OUTPUT"
         fi
 

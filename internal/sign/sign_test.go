@@ -41,8 +41,12 @@ func TestCosignArgs(t *testing.T) {
 			"cosign sign --yes --key gcpkms://k --use-signing-config=false --tlog-upload=false " + ref},
 		{"key verify", func() error { return Key{Ref: "cosign.pub"}.Verify(ctx, ref) },
 			"cosign verify --key cosign.pub --insecure-ignore-tlog=true " + ref},
+		{"key attest", func() error { return Key{Ref: "gcpkms://k"}.Attest(ctx, ref, "sbom.json") },
+			"cosign attest --yes --key gcpkms://k --use-signing-config=false --tlog-upload=false --type cyclonedx --predicate sbom.json " + ref},
 		{"keyless sign", func() error { return Keyless{}.Sign(ctx, ref) },
 			"cosign sign --yes " + ref},
+		{"keyless attest", func() error { return Keyless{}.Attest(ctx, ref, "sbom.json") },
+			"cosign attest --yes --type cyclonedx --predicate sbom.json " + ref},
 		{"keyless verify", func() error {
 			return Keyless{Identity: "^https://gitlab.com/shop/", Issuer: "https://gitlab.com"}.Verify(ctx, ref)
 		}, "cosign verify --certificate-identity-regexp ^https://gitlab.com/shop/ --certificate-oidc-issuer https://gitlab.com " + ref},
@@ -66,7 +70,9 @@ func TestCosignArgs(t *testing.T) {
 		t.Errorf("keyless without an identity: ran %v, %v", got, err)
 	}
 	// None runs nothing.
-	got, _ = args(t, 0, func() error { return errors.Join(None{}.Sign(ctx, ref), None{}.Verify(ctx, ref)) })
+	got, _ = args(t, 0, func() error {
+		return errors.Join(None{}.Sign(ctx, ref), None{}.Attest(ctx, ref, "sbom.json"), None{}.Verify(ctx, ref))
+	})
 	if got != nil {
 		t.Errorf("none ran %v", got)
 	}

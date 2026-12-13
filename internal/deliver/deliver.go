@@ -128,6 +128,13 @@ type Scanner interface {
 
 var _ Scanner = scan.Trivy{}
 
+// SBOMer reads a pushed image's SBOM, CycloneDX JSON.
+type SBOMer interface {
+	SBOM(ctx context.Context, image string) ([]byte, error)
+}
+
+var _ SBOMer = scan.Trivy{}
+
 // Tester runs the service's tests.
 type Tester interface {
 	// Check checks every path the tests name, before any runs.
@@ -150,6 +157,8 @@ type Deps struct {
 	Tests    Tester
 	// Scanner scans a built image when the request asks.
 	Scanner Scanner
+	// SBOM, with a Signer, attests each signed image's SBOM; nil, none.
+	SBOM SBOMer
 	// Out gets the log.
 	Out io.Writer
 	// Now is the clock; nil is time.Now.
@@ -291,10 +300,9 @@ func Run(ctx context.Context, r Request, d Deps) (res Result, err error) {
 		if err != nil {
 			return res, err
 		}
-		if err := d.Signer.Sign(ctx, ref); err != nil {
-			return res, fmt.Errorf("signing %s: %w", ref, err)
+		if err := signImage(ctx, d, ref, out); err != nil {
+			return res, err
 		}
-		fmt.Fprintln(out, "✅ Signed", ref)
 		res.How = "built and signed"
 	}
 	res.Image, res.Shown = img, img.Shown(p)
@@ -352,8 +360,8 @@ func promoteFrom(ctx context.Context, r Request, d Deps, doc *gitops.Doc, p gito
 	fmt.Fprintf(out, "✅ Copied %s to %s\n", srcRef, to.Ref())
 	if !off(d.Signer) {
 		ref, _ := sign.ByDigest(to.Ref(), digest)
-		if err := d.Signer.Sign(ctx, ref); err != nil {
-			return nil, fmt.Sprintf("not promoting: signing %s: %v: building", ref, err), nil
+		if err := signImage(ctx, d, ref, out); err != nil {
+			return nil, fmt.Sprintf("not promoting: %v: building", err), nil
 		}
 	}
 	return &to, "", nil

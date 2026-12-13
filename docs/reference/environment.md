@@ -32,7 +32,7 @@ Signing in to the registry is the caller's, before `waas` runs: `waas` uses Dock
 | `WAAS_MERGED` | `true` or `false`: whether the push is a merged request's, instead of asking |
 | `WAAS_PACKAGE_TOKEN` | GitHub Packages, with `deliver --github-packages` |
 | `SIGSTORE_ID_TOKEN` | keyless signing's identity outside GitHub Actions |
-| `WAAS_TRIVY_CACHE` | Trivy's cache directory, for the policy's `image_scan`: its vulnerability database, kept between runs |
+| `WAAS_TRIVY_CACHE` | Trivy's cache directory, for the policy's `image_scan` and the SBOM: its vulnerability database, kept between runs |
 
 The image tag is `build-<run>-sha-<commit>`; without a run number, give `--tag`.
 

@@ -42,7 +42,7 @@ type flags struct {
 	compare                           string
 	buildArgs                         []string
 	signKey, identity, issuer, ghRepo string
-	keyless, insecure                 bool
+	keyless, insecure, sbom           bool
 	dashboardURL                      string
 	result                            string
 	plan, planService                 string
@@ -166,6 +166,7 @@ func (f *flags) bind(cmd *cobra.Command) {
 	fs.StringArrayVar(&f.r.Image.Secrets, "secret", nil, "a build secret, id=<name>,env=<variable> or id=<name>,src=<file>; repeat for more")
 	fs.StringVar(&f.signKey, "signing-key", "", "sign with this cosign key reference")
 	fs.BoolVar(&f.keyless, "signing-keyless", false, "sign keyless, with the CI's OIDC identity")
+	fs.BoolVar(&f.sbom, "sbom", true, "attest each signed image's SBOM, CycloneDX from Trivy, signed the same way")
 	fs.StringVar(&f.identity, "signing-identity", "", "keyless: a regular expression of the identities trusted to have signed a promoted image")
 	fs.StringVar(&f.issuer, "signing-issuer", "", "keyless: their OIDC issuer")
 	fs.StringVar(&f.ghRepo, "signing-github-repository", "", "keyless, in GitHub Actions: the owner/name a promoted image's signer ran in (default: the CI's)")
@@ -257,14 +258,18 @@ func run(cmd *cobra.Command, c ci.Context, f *flags) (dl.Result, error) {
 		r.Image.BuildArgs = append(r.Image.BuildArgs, [2]string{k, v})
 	}
 
+	trivy := scan.Trivy{CacheDir: env.Get(env.TrivyCache, "")}
 	d := dl.Deps{Registry: registry.Remote{Insecure: f.insecure}, Builder: build.Docker{}, Out: out,
 		Tests:   runner{root: f.project.Root(), jig: f.jig, service: r.Service, toolchain: r.Project.Toolchain(), c: c, out: out},
-		Scanner: scan.Trivy{CacheDir: env.Get(env.TrivyCache, "")}}
+		Scanner: trivy}
 	if f.ghRepo == "" {
 		f.ghRepo = c.Slug()
 	}
 	if d.Signer, d.Verifier, err = sign.From(f.signKey, f.keyless, f.identity, f.issuer, f.ghRepo); err != nil {
 		return dl.Result{}, err
+	}
+	if f.sbom {
+		d.SBOM = trivy
 	}
 	if f.fromService != "" && f.fromEnv != "" && f.promote {
 		src := &dl.Source{Service: f.fromService, Environment: f.fromEnv, Repository: strings.TrimSuffix(f.registry, "/") + "/" + f.fromService}

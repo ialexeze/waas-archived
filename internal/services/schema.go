@@ -148,6 +148,7 @@ func (d *deliverOnSchema) UnmarshalYAML(n *yaml.Node) error {
 
 type signingSchema struct {
 	Key     string `yaml:"key"`
+	SBOM    *bool  `yaml:"sbom"`
 	Keyless *struct {
 		Enabled  bool   `yaml:"enabled"`
 		Identity string `yaml:"identity"`
