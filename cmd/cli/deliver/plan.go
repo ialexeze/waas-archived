@@ -62,7 +62,8 @@ func request(c ci.Context, p *services.Plan, e services.Entry, name string, s *c
 	}
 	r.Repository = strings.TrimSuffix(s.Registry, "/") + "/" + r.Service
 	b := e.Build()
-	r.Image = build.Image{Dockerfile: or(b.Dockerfile, "Dockerfile"), Context: or(b.Context, "."), Target: b.Target}
+	r.Image = build.Image{Dockerfile: or(b.Dockerfile, "Dockerfile"), Context: or(b.Context, "."), Target: b.Target,
+		BuildArgs: b.Args, Secrets: b.Secrets}
 	if ch := e.Change(); ch.Action != "" {
 		r.Planned, r.Tag = &ch, p.Tag
 	}

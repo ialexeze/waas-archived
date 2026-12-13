@@ -2,6 +2,7 @@ package services
 
 import (
 	"encoding/json"
+	"reflect"
 	"testing"
 )
 
@@ -21,8 +22,15 @@ func TestEntryAccessors(t *testing.T) {
 		t.Errorf("promote object: %+v", p)
 	}
 	b := Entry{"build": map[string]any{"dockerfile": "api/Dockerfile", "target": "run", "context": "api"}, "project": map[string]any{"type": "nx", "name": "web"}}
-	if b.Build() != (ImageBuild{Dockerfile: "api/Dockerfile", Target: "run", Context: "api"}) || b.Project().Name != "web" {
+	if !reflect.DeepEqual(b.Build(), ImageBuild{Dockerfile: "api/Dockerfile", Target: "run", Context: "api"}) || b.Project().Name != "web" {
 		t.Errorf("build %+v, project %+v", b.Build(), b.Project())
+	}
+	// Args sorted by key; secrets as docker takes them.
+	b = Entry{"build": map[string]any{"args": map[string]any{"Z": "1", "A": "2"},
+		"secrets": []any{map[string]any{"id": "npm", "env": "NPM_TOKEN"}, map[string]any{"id": "ca", "src": "certs/ca.pem"}}}}
+	if got := b.Build(); !reflect.DeepEqual(got.Args, [][2]string{{"A", "2"}, {"Z", "1"}}) ||
+		!reflect.DeepEqual(got.Secrets, []string{"id=npm,env=NPM_TOKEN", "id=ca,src=certs/ca.pem"}) {
+		t.Errorf("args and secrets %+v", got)
 	}
 	if (Entry{}).Change() != (Change{}) || (Entry{}).Preflighted() {
 		t.Error("an offline entry has no change")

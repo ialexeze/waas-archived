@@ -1,12 +1,19 @@
 package services
 
-import "slices"
+import (
+	"maps"
+	"slices"
+	"strings"
+)
 
 // ImageBuild is how a service's image is built:
 //
-//	"build": { "dockerfile": "api/Dockerfile", "target": "runtime", "context": "." }
+//	"build": { "dockerfile": "api/Dockerfile", "target": "runtime", "context": ".",
+//	           "args": { "NODE_ENV": "production" },
+//	           "secrets": [ { "id": "npm", "env": "NPM_TOKEN" }, { "id": "ca", "src": "certs/ca.pem" } ] }
 //
-// A service's build merges over its repository's key by key.
+// A service's build merges over its repository's key by key, args too;
+// secrets are replaced whole.
 type ImageBuild struct {
 	// Dockerfile is the Dockerfile; "" is deliver's default, Dockerfile.
 	Dockerfile string `json:"dockerfile,omitempty"`
@@ -15,6 +22,12 @@ type ImageBuild struct {
 	// Context is the build context; "" is deliver's default, the
 	// repository's root.
 	Context string `json:"context,omitempty"`
+	// Args are the build arguments, by key, over the project type's.
+	Args [][2]string `json:"args,omitempty"`
+	// Secrets are the build secrets as docker takes them: id=<id>,env=<var>
+	// or id=<id>,src=<file>. Never build arguments: those stay in the
+	// image's history.
+	Secrets []string `json:"secrets,omitempty"`
 }
 
 var buildKeys = []string{"dockerfile", "target", "context"}
@@ -31,6 +44,15 @@ func parseBuild(o object, key string) {
 	for _, k := range buildKeys {
 		b.Text(k)
 	}
+	b.TextMap("args", "an object of build arguments, KEY: value")
+	for _, s := range b.Objects("secrets", "a list of secrets, {id, env} or {id, src}", "a secret, {id, env} or {id, src}") {
+		if s.Text("id") == "" {
+			s.add("%s needs its id, as the Dockerfile's RUN --mount=type=secret,id=… names it", s.At)
+		}
+		if (s.Text("env") == "") == (s.Text("src") == "") {
+			s.add("%s is one of env (an environment variable) and src (a file)", s.At)
+		}
+	}
 }
 
 // Build is e's build.
@@ -39,7 +61,19 @@ func (e Entry) Build() ImageBuild {
 	if !ok {
 		return ImageBuild{}
 	}
-	return ImageBuild{Dockerfile: o.Text("dockerfile"), Target: o.Text("target"), Context: o.Text("context")}
+	b := ImageBuild{Dockerfile: o.Text("dockerfile"), Target: o.Text("target"), Context: o.Text("context")}
+	args := o.TextMap("args", "an object")
+	for _, k := range slices.Sorted(maps.Keys(args)) {
+		b.Args = append(b.Args, [2]string{k, args[k]})
+	}
+	for _, s := range o.Objects("secrets", "a list", "an object") {
+		from := "env=" + s.Text("env")
+		if s.Text("env") == "" {
+			from = "src=" + s.Text("src")
+		}
+		b.Secrets = append(b.Secrets, strings.Join([]string{"id=" + s.Text("id"), from}, ","))
+	}
+	return b
 }
 
 // Promotion is where a service's image is promoted from.

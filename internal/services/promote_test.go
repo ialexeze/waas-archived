@@ -89,16 +89,26 @@ services:
   - { name: c, promote: { from: staging, service: "" } }
   - { name: d, promote: "yes" }
   - { name: e, build: { dockerfile: 1 } }
+  - { name: f, build: { secrets: [{ id: x }, { env: Y }, { id: z, env: Z, src: f }] } }
+  - { name: g, image: true, build: { secrets: [{ id: x, env: X }] } }
 `))
 	for _, want := range []string{
 		"services[0].promote.from: qa is not an environment",
 		"services[1].promote.service must name a service",
 		"services[2].promote must be false, or an object",
 		"services[3].build.dockerfile must be text",
+		"services[4].build.secrets[0] is one of env (an environment variable) and src (a file)",
+		"services[4].build.secrets[1] needs its id",
+		"services[4].build.secrets[2] is one of env",
+		"services[5]: image: true delivers its Dockerfile's one FROM: build takes only dockerfile and args",
 		"repositories.shop.promote must be false, or an object",
 	} {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("want %q in:\n%v", want, err)
 		}
+	}
+	_, err = Parse("s.yaml", []byte("services:\n  - { name: a, build: { args: [A] } }\n"))
+	if err == nil || !strings.Contains(err.Error(), "line 2: expected an object, got a list") {
+		t.Errorf("build.args a list: %v", err)
 	}
 }

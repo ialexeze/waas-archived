@@ -49,9 +49,11 @@ func Subject(p *services.Plan, e services.Entry, root string) policy.Subject {
 		nx = e.Name()
 	}
 	s := build.Settings{Directory: e.Text("directory"), Environment: environment, Configuration: configuration, NxProject: nx}
+	var args [][2]string
 	if pr, err := build.New(e.Project().Type, s); err == nil {
-		d.Args = pr.BuildArgs()
+		args = pr.BuildArgs()
 	}
+	d.Args = build.Image{BuildArgs: args}.WithBuildArgs(e.Build().Args).BuildArgs
 	return policy.Subject{Service: e.Name(), Environment: environment, Dockerfile: d,
 		Signed: p.Signing != nil, SBOM: p.Signing.AttestsSBOM()}
 }

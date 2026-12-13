@@ -98,6 +98,8 @@ One entry per service:
 | `build.dockerfile` | `Dockerfile` | the Dockerfile |
 | `build.target` | the last stage | the Dockerfile stage |
 | `build.context` | the root | the build context |
+| `build.args` | | build arguments, `KEY: value`, over the project type's (`NX_PROJECT`); a service's merge over its repository's by key |
+| `build.secrets` | | build secrets, each `{ id, env }` (an environment variable) or `{ id, src }` (a file, from the repository's root), for the Dockerfile's `RUN --mount=type=secret,id=…`; never in the image's history. A service's replace its repository's |
 | `image` | `false` | `true`: deliver the image its Dockerfile names, instead of building ([Importing an image](#importing-an-image)) |
 | `verify` | none | with `image`: how the image's own signature is checked before it's imported |
 | `write` | `true` | `false`: push and sign the image only, and write it nowhere ([Writing nothing](#writing-nothing)) |
