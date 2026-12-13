@@ -6,7 +6,8 @@
 //  1. promote: the image the environment before runs, when it was built
 //     from the code being delivered (verified, copied, signed, written);
 //  2. confirm: the values already hold this run's image, so a re-run
-//     stops here;
+//     stops here; or, for a service with Paths, an image built from them
+//     as they are at the commit delivered;
 //  3. preflight: the registry takes the image and the GitOps repository
 //     the tag, before anything is built, unless the plan checked it;
 //  4. the pre_build tests, then the project build;
@@ -90,6 +91,11 @@ type Request struct {
 	Tag string
 	// Commit is the commit delivered.
 	Commit string
+	// Paths are the files the image is built from (build.paths): a built
+	// image whose commit differs from Commit in none of them is kept, and
+	// promotion compares only them. None: every run builds, and promotion
+	// compares the whole repository.
+	Paths []string
 	// Promote, set, is the environment whose image may be promoted.
 	Promote *Source
 	// Tests are the service's tests, every phase.
@@ -299,6 +305,13 @@ func Run(ctx context.Context, r Request, d Deps) (res Result, err error) {
 		fmt.Fprintln(out, "ℹ️", reason)
 	}
 
+	if built, reason := builtAlready(ctx, r, d, doc, p); built != nil {
+		res.Outcome, res.How = Unchanged, "unchanged, its paths haven't changed"
+		res.Image, res.Shown = *built, built.Shown(p)
+		fmt.Fprintln(out, "✅", reason)
+		return res, nil
+	}
+
 	same, err := holds(ctx, r, d, file, doc, p, img)
 	if err != nil {
 		return res, err
@@ -465,12 +478,48 @@ func promotable(ctx context.Context, r Request, d Deps) (*gitops.Image, string) 
 		}
 		return &from, fmt.Sprintf("%s runs %s already: promoting", src.Environment, from.Tag)
 	}
-	dec := promote.Decide(ctx, from.Repository, from.Tag, r.Commit, d.Compare)
+	dec := promote.Decide(ctx, from.Repository, from.Tag, r.Commit, r.Paths, d.Compare)
 	if !dec.Promote {
 		return nil, dec.Reason
 	}
 	return &from, dec.Reason
 }
+
+// builtAlready is the image the values (doc, at p) hold, when r is a build
+// with Paths and that image was built here from them as they are at
+// r.Commit: its repository is r's, its tag names a commit, and none of the
+// paths differ between the two. Else nil, and the image is built; a
+// comparison that fails builds too. The reason says why it's kept.
+func builtAlready(ctx context.Context, r Request, d Deps, doc *gitops.Doc, p gitops.Paths) (*gitops.Image, string) {
+	if len(r.Paths) == 0 || r.Import != nil || r.NoWrite || doc == nil || d.Compare == nil {
+		return nil, ""
+	}
+	cur, err := gitops.Read(doc, p)
+	if err != nil || cur.Tag == "" || (cur.Repository != "" && cur.Repository != r.Repository) {
+		return nil, ""
+	}
+	commit := promote.Commit(cur.Tag)
+	if commit == "" {
+		return nil, ""
+	}
+	if n, err := d.Compare.Changed(ctx, commit, r.Commit, r.Paths); err != nil || n > 0 {
+		return nil, ""
+	}
+	img := gitops.Image{Tag: cur.Tag, Repository: r.Repository}
+	return &img, fmt.Sprintf("%s was built from %s as they are at %s: unchanged", cur.Tag, strings.Join(r.Paths, ", "), short(r.Commit))
+}
+
+// short is a commit's first 7 characters.
+func short(commit string) string {
+	if len(commit) > 7 {
+		return commit[:7]
+	}
+	return commit
+}
+
+// Compares says delivering r compares commits: it promotes, or has Paths.
+// Deps.Compare must be set then.
+func (r Request) Compares() bool { return r.Promote != nil || len(r.Paths) > 0 }
 
 // checkNoWrite refuses a NoWrite request that promotes: nothing of it is
 // written to promote from.

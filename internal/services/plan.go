@@ -141,6 +141,12 @@ func (p *Plan) Promotes() bool {
 	return slices.ContainsFunc(p.Services, Entry.promotes)
 }
 
+// Compares says deciding the plan compares commits: some service promotes,
+// or has build.paths.
+func (p *Plan) Compares() bool {
+	return p.Promotes() || slices.ContainsFunc(p.Services, func(e Entry) bool { return len(e.ComparedPaths()) > 0 })
+}
+
 // Commit is what Admit knows of the commit pushed.
 type Commit struct {
 	// Message is its message.

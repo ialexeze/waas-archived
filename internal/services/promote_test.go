@@ -112,3 +112,98 @@ services:
 		t.Errorf("build.args a list: %v", err)
 	}
 }
+
+// A plan compares commits when a service promotes, or has build.paths:
+// dev, the first environment, promotes nothing.
+func TestPlan_Compares(t *testing.T) {
+	if p := promotePlan(t, "  - { name: web }\n", "dev"); p.Compares() {
+		t.Error("dev, no paths: compares")
+	}
+	if p := promotePlan(t, "  - { name: web, build: { paths: [web] } }\n", "dev"); !p.Compares() {
+		t.Error("dev, with paths: doesn't compare")
+	}
+	if p := promotePlan(t, "  - { name: web }\n", "main"); !p.Compares() {
+		t.Error("main promotes: doesn't compare")
+	}
+}
+
+// build.paths: files or directories inside the repository, at least one,
+// cleaned; not for an import, nor for a service that writes nothing.
+func TestParse_BuildPaths(t *testing.T) {
+	f, err := Parse("s.yaml", []byte(`
+repositories:
+  shop: { build: { dockerfile: Dockerfile, paths: [libs/shared, package.json] } }
+services:
+  - { name: api, build: { paths: [api/, ./libs/shared, go.mod, api, "!api/**/*_test.go"] } }
+  - { repository: shop, name: web }
+  - { repository: shop, name: admin, build: { target: admin, paths: [apps/admin, libs/shared/] } }
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []string{
+		"api libs/shared go.mod !api/**/*_test.go", // its own, each once
+		"libs/shared package.json",                 // its repository's
+		"libs/shared package.json apps/admin",      // the repository's, then its own
+	} {
+		if got := strings.Join(f.WithDefaults(f.Services[i]).Build().Paths, " "); got != want {
+			t.Errorf("services[%d]: %s, want %s", i, got, want)
+		}
+	}
+	// An import and a service that writes nothing ignore their repository's.
+	f, err = Parse("s.yaml", []byte(`
+repositories:
+  shop: { build: { paths: [libs] } }
+services:
+  - { repository: shop, name: keycloak, image: true, build: { dockerfile: keycloak/Dockerfile } }
+  - { repository: shop, name: worker, write: false }
+  - { repository: shop, name: web }
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []string{"", "", "libs"} {
+		if got := strings.Join(f.WithDefaults(f.Services[i]).ComparedPaths(), " "); got != want {
+			t.Errorf("services[%d] compares %q, want %q", i, got, want)
+		}
+	}
+	f, _ = Parse("s.yaml", []byte(`
+repositories:
+  shop: { build: { paths: [libs/shared, package.json] } }
+services:
+  - { repository: shop, name: web }
+  - { repository: shop, name: admin, build: { paths: [apps/admin] } }
+`))
+	// Adding admin's leaves the repository's, and so web's, as they were.
+	if got := strings.Join(f.WithDefaults(f.Services[1]).Build().Paths, " "); got != "libs/shared package.json apps/admin" {
+		t.Errorf("admin: %s", got)
+	}
+	if got := strings.Join(f.WithDefaults(f.Services[0]).Build().Paths, " "); got != "libs/shared package.json" {
+		t.Errorf("web after admin: %s", got)
+	}
+
+	_, err = Parse("s.yaml", []byte(`
+services:
+  - { name: a, build: { paths: [] } }
+  - { name: b, build: { paths: [/etc, ../x, a/../../y, "", "!", "a/[b"] } }
+  - { name: c, build: { paths: [1] } }
+  - { name: d, image: true, build: { paths: [d] } }
+  - { name: e, write: false, build: { paths: [e] } }
+`))
+	for _, want := range []string{
+		"services[0].build.paths names no path: drop it, and every run builds",
+		`services[1].build.paths[0]: "/etc" must be a path inside the repository`,
+		`services[1].build.paths[1]: "../x" must be a path inside the repository`,
+		`services[1].build.paths[2]: "a/../../y" must be a path inside the repository`,
+		`services[1].build.paths[3]: "" must be a path inside the repository`,
+		`services[1].build.paths[4]: "!" must be a path inside the repository`,
+		`services[1].build.paths[5]: "a/[b" is not a valid glob`,
+		"services[2].build.paths[0] must be text",
+		"services[3]: image: true delivers its Dockerfile's one FROM: build takes only dockerfile and args",
+		"services[4]: write: false writes no image to compare its paths with: drop build.paths",
+	} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("want %q in:\n%v", want, err)
+		}
+	}
+}

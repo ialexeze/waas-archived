@@ -20,8 +20,8 @@ func (e Entry) Writes() bool { return e.fields().BoolOr("write", true) }
 
 // checkWrites checks each service that writes nothing, over its
 // repository's defaults: it sets no values and no promote of its own, since
-// both are about the tag it doesn't write, and no other service promotes
-// from it.
+// both are about the tag it doesn't write, no pull_request and no
+// build.paths, and no other service promotes from it.
 func checkWrites(f *File, root object) {
 	unwritten := map[string]bool{}
 	for _, raw := range f.Services {
@@ -41,6 +41,9 @@ func checkWrites(f *File, root object) {
 			}
 			if _, isObject := f.WithDefaults(raw).fields().Raw("pull_request").(map[string]any); isObject {
 				o.add("%s: write: false writes nothing to propose: drop pull_request", at)
+			}
+			if len(pathsOf(raw)) > 0 { // its repository's don't apply
+				o.add("%s: write: false writes no image to compare its paths with: drop build.paths", at)
 			}
 			continue
 		}

@@ -23,20 +23,30 @@ type Decision struct {
 	Tag        string `json:"tag"`
 }
 
+// Commit is the commit a WaaS tag, build-<run>-sha-<commit>, names; "" for
+// any other tag.
+func Commit(tag string) string {
+	if m := tagRE.FindStringSubmatch(tag); m != nil {
+		return m[1]
+	}
+	return ""
+}
+
 // Decide says whether the source image, repository:tag, was built from
 // commit: its tag names a commit, and compare finds no file changed between
-// the two. Anything else builds; a comparison that fails builds too.
-func Decide(ctx context.Context, repository, tag, commit string, compare source.Compare) Decision {
+// the two, of paths (the service's build.paths; none, the whole
+// repository). Anything else builds; a comparison that fails builds too.
+func Decide(ctx context.Context, repository, tag, commit string, paths []string, compare source.Compare) Decision {
 	d := Decision{Repository: repository, Tag: tag}
-	m := tagRE.FindStringSubmatch(tag)
-	if m == nil {
+	built := Commit(tag)
+	if built == "" {
 		d.Reason = fmt.Sprintf("no promotable tag (%q): building", tag)
 		return d
 	}
-	files, err := compare.Changed(ctx, m[1], commit)
+	files, err := compare.Changed(ctx, built, commit, paths)
 	switch {
 	case err != nil:
-		d.Reason = fmt.Sprintf("can't compare %s with %s (%v): building", m[1], commit, err)
+		d.Reason = fmt.Sprintf("can't compare %s with %s (%v): building", built, commit, err)
 	case files > 0:
 		d.Reason = fmt.Sprintf("%s differs from %s (%d files): building", tag, commit, files)
 	default:

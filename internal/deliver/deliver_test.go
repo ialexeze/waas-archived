@@ -33,7 +33,9 @@ type fakes struct {
 	verifyErr error
 	testErr   error
 	changed   int // files differing, for promotion
-	images    map[string]string
+	// compared are each comparison asked: from, to, then the paths.
+	compared [][]string
+	images   map[string]string
 	// branches are what each branch's values file holds, for ReadBranch.
 	branches map[string]string
 	// checkPush fails CheckPush; checked are the repositories it checked.
@@ -81,7 +83,10 @@ func (f *fakes) CheckPush(_ context.Context, repo string) error {
 	return f.checkPush
 }
 
-func (f *fakes) Changed(context.Context, string, string) (int, error) { return f.changed, nil }
+func (f *fakes) Changed(_ context.Context, from, to string, paths []string) (int, error) {
+	f.compared = append(f.compared, append([]string{from, to}, paths...))
+	return f.changed, nil
+}
 
 type signer struct{ f *fakes }
 

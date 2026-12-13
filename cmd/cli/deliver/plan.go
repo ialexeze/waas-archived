@@ -47,7 +47,7 @@ func readPlan(file, entry string) (*services.Plan, services.Entry, error) {
 
 // request is the delivery of e, the service named name in the plan p,
 // with the settings s: its values key (<name>-<domain>) and environment,
-// its project, Dockerfile and stage, where its image is
+// its project, Dockerfile, stage and paths, where its image is
 // written (or that it writes nothing) and whether that write is proposed as
 // a pull request, its tests, the environment it
 // promotes from (unless s says never), what an online plan decided, and
@@ -65,6 +65,7 @@ func request(c ci.Context, p *services.Plan, e services.Entry, name string, s *c
 	b := e.Build()
 	r.Image = build.Image{Dockerfile: or(b.Dockerfile, "Dockerfile"), Context: or(b.Context, "."), Target: b.Target,
 		BuildArgs: b.Args, Secrets: b.Secrets}
+	r.Paths = e.ComparedPaths()
 	if ch := e.Change(); ch.Action != "" {
 		r.Planned, r.Tag = &ch, p.Tag
 	}

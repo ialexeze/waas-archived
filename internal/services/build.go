@@ -4,16 +4,19 @@ import (
 	"maps"
 	"slices"
 	"strings"
+
+	"github.com/rollwright/waas/internal/source"
 )
 
 // ImageBuild is how a service's image is built:
 //
 //	"build": { "dockerfile": "api/Dockerfile", "target": "runtime", "context": ".",
 //	           "args": { "NODE_ENV": "production" },
-//	           "secrets": [ { "id": "npm", "env": "NPM_TOKEN" }, { "id": "ca", "src": "certs/ca.pem" } ] }
+//	           "secrets": [ { "id": "npm", "env": "NPM_TOKEN" }, { "id": "ca", "src": "certs/ca.pem" } ],
+//	           "paths": [ "api", "libs/shared", "!api/**/*_test.go" ] }
 //
 // A service's build merges over its repository's key by key, args too;
-// secrets are replaced whole.
+// secrets are replaced whole, and paths add to the repository's.
 type ImageBuild struct {
 	// Dockerfile is the Dockerfile; "" is deliver's default, Dockerfile.
 	Dockerfile string `json:"dockerfile,omitempty"`
@@ -28,6 +31,13 @@ type ImageBuild struct {
 	// or id=<id>,src=<file>. Never build arguments: those stay in the
 	// image's history.
 	Secrets []string `json:"secrets,omitempty"`
+	// Paths are the files its image is built from, as source.Match takes
+	// them (files, directories or globs from the repository's root, "!"
+	// excluding), the repository's then the service's own, each once: when none changed since the commit
+	// the image it runs was built from, it isn't built again, and the
+	// environment after promotes it while none changed. None: every run
+	// builds, and promotion compares the whole repository.
+	Paths []string `json:"paths,omitempty"`
 }
 
 var buildKeys = []string{"dockerfile", "target", "context"}
@@ -37,7 +47,7 @@ func parseBuild(o object, key string) {
 	if !o.Has(key) {
 		return
 	}
-	b, ok := o.Object(key, "an object of dockerfile, target and context")
+	b, ok := o.Object(key, "an object of dockerfile, target, context, args, secrets and paths")
 	if !ok {
 		return
 	}
@@ -51,6 +61,17 @@ func parseBuild(o object, key string) {
 		}
 		if (s.Text("env") == "") == (s.Text("src") == "") {
 			s.add("%s is one of env (an environment variable) and src (a file)", s.At)
+		}
+	}
+	if b.Has("paths") {
+		paths := b.Texts("paths", "a list of paths, from the repository's root")
+		if len(paths) == 0 {
+			b.add("%s names no path: drop it, and every run builds", b.path("paths"))
+		}
+		for i, p := range paths {
+			if _, err := source.CleanPath(p); err != nil {
+				b.add("%s[%d]: %q %v", b.path("paths"), i, p, err)
+			}
 		}
 	}
 }
@@ -73,7 +94,24 @@ func (e Entry) Build() ImageBuild {
 		}
 		b.Secrets = append(b.Secrets, strings.Join([]string{"id=" + s.Text("id"), from}, ","))
 	}
+	for _, p := range o.Texts("paths", "a list") {
+		if clean, err := source.CleanPath(p); err == nil && !slices.Contains(b.Paths, clean) {
+			b.Paths = append(b.Paths, clean)
+		}
+	}
 	return b
+}
+
+// ComparedPaths are the paths deciding whether e is built again: its
+// build.paths, for a built service that writes its image; nil for an
+// imported one, delivered once per tag, and one that writes nothing, with
+// no image to compare with. Those may inherit their repository's paths, and
+// they don't apply.
+func (e Entry) ComparedPaths() []string {
+	if e.Imports() || !e.Writes() {
+		return nil
+	}
+	return e.Build().Paths
 }
 
 // Promotion is where a service's image is promoted from.

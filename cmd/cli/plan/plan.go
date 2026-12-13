@@ -222,7 +222,7 @@ func planOnline(cmd *cobra.Command, c ci.Context, p *services.Plan, l *config.La
 		o.tag = tag
 	}
 	d := dl.Deps{GitOpsDir: g.Dir, Git: g, Registry: registry.Remote{Insecure: o.insecure}}
-	if p.Promotes() {
+	if p.Compares() {
 		if d.Compare, err = source.For(c, s.Deliver.Compare, "", env.Get(env.GitHubToken, ""), ""); err != nil {
 			return err
 		}

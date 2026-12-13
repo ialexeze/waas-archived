@@ -51,7 +51,7 @@ The GitOps repository's file can't set what is needed to read it, or what is rea
 | `services.catalog` | none | the catalog a repository without its own file is looked up in |
 | `registry` | `$ARTIFACT_REGISTRY` | where images go, registry/path |
 | `deliver.promote` | `true` | `false` always builds, never promotes |
-| `deliver.compare` | `github` in GitHub Actions, else `git` | how commits are compared for promotion |
+| `deliver.compare` | `github` in GitHub Actions, else `git` | how commits are compared, for promotion and `build.paths` |
 | `deliver.signing.key` | | sign with this cosign key reference ([Signing](#signing)) |
 | `deliver.signing.keyless.enabled` | `false` | sign keyless, with the CI's OIDC identity |
 | `deliver.signing.keyless.identity`, `.issuer` | any of the repository's GitHub workflows, GitHub Actions' | whose keyless signatures a promotion trusts |
