@@ -64,11 +64,12 @@ type metadataSchema struct {
 }
 
 type environmentSchema struct {
-	Name      string           `yaml:"name"`
-	Branch    string           `yaml:"branch"`
-	Domain    string           `yaml:"domain"`
-	DeliverOn *deliverOnSchema `yaml:"deliver_on"`
-	Values    *valuesSchema    `yaml:"values"`
+	Name        string             `yaml:"name"`
+	Branch      string             `yaml:"branch"`
+	Domain      string             `yaml:"domain"`
+	DeliverOn   *deliverOnSchema   `yaml:"deliver_on"`
+	Values      *valuesSchema      `yaml:"values"`
+	PullRequest *pullRequestSchema `yaml:"pull_request"`
 }
 
 // readerFields are for the people who read the file, and extra for a
@@ -83,15 +84,16 @@ type readerFields struct {
 
 // serviceFields are what an entry and its repository's defaults both set.
 type serviceFields struct {
-	Environments []string       `yaml:"environments"`
-	Project      *projectSchema `yaml:"project"`
-	Build        *buildSchema   `yaml:"build"`
-	Image        bool           `yaml:"image"`
-	Verify       *verifySchema  `yaml:"verify"`
-	Write        *bool          `yaml:"write"`
-	Promote      *promoteSchema `yaml:"promote"`
-	Tests        []testSchema   `yaml:"tests"`
-	Values       *valuesSchema  `yaml:"values"`
+	Environments []string           `yaml:"environments"`
+	Project      *projectSchema     `yaml:"project"`
+	Build        *buildSchema       `yaml:"build"`
+	Image        bool               `yaml:"image"`
+	Verify       *verifySchema      `yaml:"verify"`
+	Write        *bool              `yaml:"write"`
+	PullRequest  *pullRequestSchema `yaml:"pull_request"`
+	Promote      *promoteSchema     `yaml:"promote"`
+	Tests        []testSchema       `yaml:"tests"`
+	Values       *valuesSchema      `yaml:"values"`
 	readerFields `yaml:",inline"`
 }
 
@@ -194,6 +196,22 @@ type valuesSchema struct {
 		Ref        string `yaml:"ref"`
 		Digest     string `yaml:"digest"`
 	} `yaml:"image"`
+}
+
+// pullRequestSchema is false (checked when the file is read), or the
+// object.
+type pullRequestSchema struct {
+	Title       string `yaml:"title"`
+	Description string `yaml:"description"`
+}
+
+// UnmarshalYAML takes false (checked when the file is read), or the object.
+func (p *pullRequestSchema) UnmarshalYAML(n *yaml.Node) error {
+	if n.Kind == yaml.ScalarNode {
+		return nil
+	}
+	type plain pullRequestSchema
+	return strict.Node(n, (*plain)(p))
 }
 
 type testSchema struct {

@@ -30,6 +30,9 @@ type Environment struct {
 	// Values is where the environment's services are written in the GitOps
 	// repository, over DefaultValues; nil, the default.
 	Values *Values `json:"-"`
+	// PullRequest, set, proposes the environment's writes as pull
+	// requests, under each service's own (PullRequestFor).
+	PullRequest *PullRequest `json:"-"`
 }
 type Environments []Environment
 
@@ -43,6 +46,7 @@ func parseEnvironments(md object) Environments {
 		e := Environment{Name: o.Text("name"), Branch: o.Text("branch"), Domain: o.Text("domain"),
 			DeliverOn: parseDeliverOn(o, "deliver_on")}
 		e.Values = parseValues(o, "values")
+		e.PullRequest, _ = parsePullRequest(o, "pull_request")
 		switch {
 		case e.Name == "":
 			o.add("%s is missing its name", o.At)

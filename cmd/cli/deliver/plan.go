@@ -48,12 +48,13 @@ func readPlan(file, entry string) (*services.Plan, services.Entry, error) {
 // request is the delivery of e, the service named name in the plan p,
 // with the settings s: its values key (<name>-<domain>) and environment,
 // its project, Dockerfile and stage, where its image is
-// written (or that it writes nothing), its tests, the environment it
+// written (or that it writes nothing) and whether that write is proposed as
+// a pull request, its tests, the environment it
 // promotes from (unless s says never), what an online plan decided, and
 // whether it checked the pushes.
 func request(c ci.Context, p *services.Plan, e services.Entry, name string, s *config.Config) (dl.Request, error) {
 	r := dl.Request{Service: e.DeliveryName(), Environment: p.Name, GitRef: s.GitOps.Ref, Attempts: s.GitOps.Attempts,
-		Preflighted: e.Preflighted(), NoWrite: !e.Writes(), Commit: c.Commit()}
+		Preflighted: e.Preflighted(), NoWrite: !e.Writes(), Commit: c.Commit(), RunURL: c.Event().URL}
 	if r.Service == "" {
 		return r, fmt.Errorf("deliver: %s has no delivery_name in the plan", name)
 	}
@@ -82,6 +83,9 @@ func request(c ci.Context, p *services.Plan, e services.Entry, name string, s *c
 	if !r.NoWrite {
 		if r.Target, err = target(e["gitops"], r.Service, r.Environment); err != nil {
 			return r, err
+		}
+		if r.PullRequest, err = e.PullRequest(); err != nil {
+			return r, fmt.Errorf("deliver: %w", err)
 		}
 	}
 	project := e.Project()

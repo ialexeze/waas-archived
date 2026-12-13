@@ -98,5 +98,5 @@ func importImage(ctx context.Context, r Request, d Deps, file string, doc *gitop
 	}
 	res.Image, res.Shown = img, img.Shown(p)
 	res.Outcome = Imported
-	return res, land(ctx, r, d, file, doc, p, img)
+	return res, land(ctx, r, d, file, doc, p, img, &res)
 }

@@ -7,6 +7,7 @@ import "fmt"
 // signed, and its tag is written nowhere. Something else writes it, from
 // the delivery's result.
 //
+//	{ "name": "worker", "write": false }
 //	{ "name": "waas-ui", "image": true, "write": false }
 //
 // Nothing written, nothing is promoted: each environment builds or imports
@@ -37,6 +38,9 @@ func checkWrites(f *File, root object) {
 			}
 			if _, isObject := o.Raw("promote").(map[string]any); isObject {
 				o.add("%s: write: false writes no tag to promote: drop promote", at)
+			}
+			if _, isObject := f.WithDefaults(raw).fields().Raw("pull_request").(map[string]any); isObject {
+				o.add("%s: write: false writes nothing to propose: drop pull_request", at)
 			}
 			continue
 		}

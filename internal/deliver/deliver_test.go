@@ -34,6 +34,8 @@ type fakes struct {
 	testErr   error
 	changed   int // files differing, for promotion
 	images    map[string]string
+	// branches are what each branch's values file holds, for ReadBranch.
+	branches map[string]string
 	// checkPush fails CheckPush; checked are the repositories it checked.
 	checkPush error
 	checked   []string
@@ -48,6 +50,14 @@ func (f *fakes) Commit(_ context.Context, file, msg string) (bool, error) {
 func (f *fakes) Push(_ context.Context, ref string, _ int) error {
 	f.add("push " + ref)
 	return f.pushErr
+}
+func (f *fakes) PushBranch(_ context.Context, branch string) error {
+	f.add("push-branch " + branch)
+	return f.pushErr
+}
+func (f *fakes) ReadBranch(_ context.Context, branch, _ string) ([]byte, bool, error) {
+	raw, ok := f.branches[branch]
+	return []byte(raw), ok, nil
 }
 func (f *fakes) CanPush(context.Context) error { return f.canPush }
 

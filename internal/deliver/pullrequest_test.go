@@ -1,0 +1,127 @@
+package deliver
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"github.com/rollwright/waas/internal/forge"
+	"github.com/rollwright/waas/internal/gitops"
+	"github.com/rollwright/waas/internal/policy"
+	"github.com/rollwright/waas/internal/services"
+)
+
+// proposer records the pull request proposed; open is the page of the one
+// open from the head, "" for none.
+type proposer struct {
+	f    *fakes
+	got  forge.PullRequest
+	open string
+}
+
+func (p *proposer) Find(_ context.Context, pr forge.PullRequest) (string, error) {
+	p.f.add("find " + pr.Head + " into " + pr.Base)
+	return p.open, nil
+}
+
+func (p *proposer) Propose(_ context.Context, pr forge.PullRequest) (string, error) {
+	p.f.add("propose " + pr.Head + " into " + pr.Base)
+	p.got = pr
+	return "https://forge.example/acme/gitops/pull/7", nil
+}
+
+// A proposed write goes to the delivery's own branch, never the GitOps
+// branch, and a pull request from it is opened: its title and description
+// filled in, the summary under them.
+func TestBuilt_Proposed(t *testing.T) {
+	r, d, f := setup(t, "build-5-sha-bbbbbbb")
+	r.PullRequest = &services.PullRequest{Description: "{app} for {service} in {environment}"}
+	r.GitOpsRepository = "acme/gitops"
+	p := &proposer{f: f}
+	d.Proposer = p
+	res, err := Run(context.Background(), r, d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tail := strings.Join(f.log[len(f.log)-3:], "\n")
+	want := "commit production: Update api-production to " + tag + "\n" +
+		"push-branch waas/production/api-production\n" +
+		"propose waas/production/api-production into main"
+	if tail != want {
+		t.Errorf("did:\n%s", strings.Join(f.log, "\n"))
+	}
+	if p.got.Repository != "acme/gitops" || p.got.Title != "production: Update api-production to "+tag {
+		t.Errorf("proposed %+v", p.got)
+	}
+	if !strings.HasPrefix(p.got.Body, "backend for api-production in production\n\n## Deliver\n") ||
+		!strings.Contains(p.got.Body, "| Result | built |") {
+		t.Errorf("body:\n%s", p.got.Body)
+	}
+	if res.Outcome != Proposed || res.How != "built" || res.PullRequest != "https://forge.example/acme/gitops/pull/7" {
+		t.Errorf("result %+v", res)
+	}
+}
+
+// A run whose image an open pull request proposes already builds nothing
+// and proposes nothing; once that pull request is closed, it proposes
+// again.
+func TestProposed_Already(t *testing.T) {
+	r, d, f := setup(t, "build-5-sha-bbbbbbb")
+	r.PullRequest, r.GitOpsRepository = &services.PullRequest{}, "acme/gitops"
+	p := &proposer{f: f, open: "https://forge.example/acme/gitops/pull/7"}
+	d.Proposer = p
+	f.branches = map[string]string{"waas/production/api-production": "services:\n  api-production:\n    tag: " + tag + "\n"}
+	res, err := Run(context.Background(), r, d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Outcome != Unchanged || res.PullRequest != p.open || strings.Join(f.log, "\n") != "find waas/production/api-production into main" {
+		t.Errorf("result %+v, did %v", res, f.log)
+	}
+
+	// Its pull request closed: built and proposed again.
+	p.open, f.log = "", nil
+	res, err = Run(context.Background(), r, d)
+	if err != nil || res.Outcome != Proposed || !strings.Contains(strings.Join(f.log, "\n"), "push-branch waas/production/api-production") {
+		t.Errorf("closed: %v, %+v, did %v", err, res, f.log)
+	}
+}
+
+// What it would promote, proposed already, is that too.
+func TestProposed_AlreadyPromoted(t *testing.T) {
+	r, d, f := setup(t, "build-5-sha-bbbbbbb")
+	r.Promote = &Source{Service: "api-staging", Environment: "staging", Repository: reg + "/api-staging"}
+	r.Promote.Target, _ = gitops.DefaultTarget("api-staging", "staging")
+	r.PullRequest, r.GitOpsRepository = &services.PullRequest{}, "acme/gitops"
+	d.Proposer = &proposer{f: f, open: "https://forge.example/acme/gitops/pull/8"}
+	f.branches = map[string]string{"waas/production/api-production": "services:\n  api-production:\n    tag: build-5-sha-bbbbbbb\n"}
+	res, err := Run(context.Background(), r, d)
+	if err != nil || res.Outcome != Unchanged || res.Image.Tag != "build-5-sha-bbbbbbb" || strings.Contains(strings.Join(f.log, "\n"), "copy") {
+		t.Errorf("%v, %+v, did %v", err, res, f.log)
+	}
+}
+
+// A proposed write with no forge to propose it fails before anything is
+// built.
+func TestProposed_NeedsAForge(t *testing.T) {
+	r, d, f := setup(t, "build-5-sha-bbbbbbb")
+	r.PullRequest = &services.PullRequest{}
+	if _, err := Run(context.Background(), r, d); err == nil || !strings.Contains(err.Error(), "forge") || len(f.log) != 0 {
+		t.Errorf("want refused before building: %v, did %v", err, f.log)
+	}
+}
+
+func TestPullRequestBody(t *testing.T) {
+	row := Row{Service: "api-production", Environment: "production", Image: "v1", Commit: commit, Result: "imported"}
+	findings := []policy.Finding{{Rule: "image_scan", OnViolation: policy.Warn, Message: "2 HIGH",
+		Vulnerabilities: []policy.Vulnerability{{ID: "CVE-1", Severity: "HIGH", Package: "stdlib"}}}}
+	body := PullRequestBody("", row, findings, "")
+	if !strings.HasPrefix(body, "Imported `v1`.\n\n## Deliver\n") || !strings.Contains(body, "### Policy") || !strings.Contains(body, "CVE-1") {
+		t.Errorf("body:\n%s", body)
+	}
+
+	long := PullRequestBody(strings.Repeat("a line\n", 10000), row, nil, "https://ci.example/run/1")
+	if len(long) > maxBody+100 || !strings.HasSuffix(long, "…cut: [the run's summary](https://ci.example/run/1) has the rest.") {
+		t.Errorf("a long body is cut, the run linked: %d, ends %q", len(long), long[len(long)-80:])
+	}
+}

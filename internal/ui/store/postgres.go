@@ -140,7 +140,7 @@ func conditions(f Filter) (string, []any) {
 func (p *Postgres) Current(ctx context.Context) ([]Record, error) {
 	return p.query(ctx, `SELECT `+columns+` FROM (
 		SELECT DISTINCT ON (environment, service) * FROM deliveries
-		WHERE status = 'success' ORDER BY environment, service, at DESC, id DESC
+		WHERE status = 'success' AND outcome <> '`+Proposed+`' ORDER BY environment, service, at DESC, id DESC
 	) latest ORDER BY environment, service`)
 }
 

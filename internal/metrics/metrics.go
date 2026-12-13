@@ -24,8 +24,8 @@ type Delivery struct {
 	Service     string `json:"service"`
 	// Status is success or failure.
 	Status string `json:"status"`
-	// Outcome is what the delivery did: built, promoted or unchanged; ""
-	// when it didn't get that far.
+	// Outcome is what the delivery did: built, promoted, imported, or
+	// proposed in a pull request; "" when it didn't get that far.
 	Outcome  string `json:"outcome,omitempty"`
 	Duration int    `json:"duration_seconds"`
 	// Timestamp is when it was recorded, UTC to the microsecond, no zone.
