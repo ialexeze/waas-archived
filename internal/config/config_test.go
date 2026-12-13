@@ -205,3 +205,37 @@ func TestLocal(t *testing.T) {
 		t.Errorf("none: %+v, %v", c, err)
 	}
 }
+
+// deliver.signing fills plan's and deliver's signing flags; what can't sign
+// is refused when the file is read.
+func TestSigning(t *testing.T) {
+	dir := t.TempDir()
+	c, err := Load(write(t, dir, "waas.yaml", "deliver:\n  signing:\n    keyless: { enabled: true, identity: '^https://github.com/acme/' }\n    sbom: false\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fs := pflag.NewFlagSet("t", pflag.ContinueOnError)
+	fs.String("signing-key", "", "")
+	fs.Bool("signing-keyless", false, "")
+	fs.String("signing-identity", "", "")
+	fs.String("signing-issuer", "", "")
+	fs.Bool("sbom", true, "")
+	if err := c.Apply(fs); err != nil {
+		t.Fatal(err)
+	}
+	for flag, want := range map[string]string{"signing-keyless": "true", "signing-identity": "^https://github.com/acme/", "sbom": "false", "signing-key": ""} {
+		if got := value(fs, flag); got != want {
+			t.Errorf("--%s = %q, want %q", flag, got, want)
+		}
+	}
+
+	for content, want := range map[string]string{
+		"deliver: { signing: { key: k, keyless: { enabled: true } } }":        "deliver.signing: sign with a key or keyless, not both",
+		"deliver: { signing: { keyless: { enabled: true, identity: '(' } } }": "must be a regular expression",
+		"deliver: { signing: { keyless: true } }":                             "line 1",
+	} {
+		if _, err := Load(write(t, dir, "bad.yaml", content)); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v, want %q", content, err, want)
+		}
+	}
+}

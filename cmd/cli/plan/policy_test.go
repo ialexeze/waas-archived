@@ -27,7 +27,7 @@ repositories:
   shop: {}
 services:
   - { repository: shop, name: web }
-  - { repository: shop, name: api, dockerfile: api/Dockerfile }
+  - { repository: shop, name: api, build: { dockerfile: api/Dockerfile } }
 `)
 	write(filepath.Join(repo, "Dockerfile"), "FROM nginx:1.27\n")
 	if err := os.Mkdir(filepath.Join(repo, "api"), 0o755); err != nil {

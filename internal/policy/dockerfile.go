@@ -105,12 +105,7 @@ func Bases(content []byte, target string, args [][2]string) ([]Base, error) {
 
 // from is the stage a FROM starts: FROM [--platform=…] image [AS name].
 func from(in instruction, global map[string]string) (stage, error) {
-	var ws []string
-	for _, w := range words(in.args) {
-		if !strings.HasPrefix(w, "--") {
-			ws = append(ws, w)
-		}
-	}
+	ws := fromWords(in)
 	if len(ws) == 0 {
 		return stage{}, fmt.Errorf("line %d: FROM names no image", in.line)
 	}
@@ -275,4 +270,65 @@ func braced(expr string, vars map[string]string) string {
 		return ""
 	}
 	return vars[expr]
+}
+
+// Given is the image a Dockerfile of one FROM delivers as it is: an
+// imported service's.
+type Given struct {
+	// Image is the reference, its build arguments filled in.
+	Image string
+	// Name is it without its tag or digest; Tag and Digest are its own,
+	// Digest "" when it names none.
+	Name, Tag, Digest string
+	// Line is the FROM's line in the file.
+	Line int
+}
+
+// ImageOnly is the image content delivers: content must be one FROM with
+// no stage name, with at most comments and ARGs before it, which args
+// fill over their defaults. The FROM must name a tag, which is what the
+// GitOps repository is given; a digest, when it names one, is what's
+// delivered.
+func ImageOnly(content []byte, args [][2]string) (Given, error) {
+	var froms []instruction
+	for _, in := range instructions(content) {
+		switch {
+		case in.name == "FROM":
+			froms = append(froms, in)
+		case in.name == "ARG" && len(froms) == 0:
+		default:
+			return Given{}, fmt.Errorf("line %d is %s: an image delivered as it is is one FROM, with ARGs before it", in.line, in.name)
+		}
+	}
+	if len(froms) != 1 {
+		return Given{}, fmt.Errorf("%d FROMs: an image delivered as it is is one FROM", len(froms))
+	}
+	if ws := fromWords(froms[0]); len(ws) > 1 {
+		return Given{}, fmt.Errorf("line %d: FROM %s: a stage name is for a build", froms[0].line, strings.Join(ws, " "))
+	}
+	bases, err := Bases(content, "", args)
+	if err != nil {
+		return Given{}, err
+	}
+	g := Given{Image: bases[0].Image, Line: bases[0].Line}
+	rest, digest, _ := strings.Cut(g.Image, "@")
+	g.Name, g.Digest = rest, digest
+	if i := strings.LastIndex(rest, ":"); i > strings.LastIndex(rest, "/") {
+		g.Name, g.Tag = rest[:i], rest[i+1:]
+	}
+	if g.Tag == "" {
+		return Given{}, fmt.Errorf("line %d: FROM %s names no tag: the tag is what the GitOps repository is given", g.Line, g.Image)
+	}
+	return g, nil
+}
+
+// fromWords are a FROM's words, its --flags left out.
+func fromWords(in instruction) []string {
+	var ws []string
+	for _, w := range words(in.args) {
+		if !strings.HasPrefix(w, "--") {
+			ws = append(ws, w)
+		}
+	}
+	return ws
 }

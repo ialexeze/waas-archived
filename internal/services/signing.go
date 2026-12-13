@@ -2,14 +2,16 @@ package services
 
 import (
 	"fmt"
-	"regexp"
+
+	"github.com/rollwright/waas/internal/sign"
 )
 
-// Signing is how images are signed, metadata.signing: with a key, or keyless.
-// Without it nothing is signed.
+// Signing is how images are signed, waas.yaml's deliver.signing: with a
+// key, or keyless. Without it nothing is signed.
 //
-//	"signing": { "key": "gcpkms://projects/p/locations/global/keyRings/r/cryptoKeys/images" }
-//	"signing": { "keyless": { "enabled": true } }
+//	deliver:
+//	  signing: { key: gcpkms://projects/p/locations/global/keyRings/r/cryptoKeys/images }
+//	  signing: { keyless: { enabled: true } }
 //
 // Images are signed with cosign when built or promoted, and a promotion
 // verifies its source image first: signed with the key, or keyless by a
@@ -24,8 +26,8 @@ type Signing struct {
 	// and the identity's organization, repository and workflow.
 	Keyless *Keyless `json:"keyless,omitempty"`
 	// SBOM is whether each signed image also gets its SBOM, attested the
-	// same way; nil, it does. false is the platform's to set, where
-	// attesting costs too much.
+	// same way; nil, it does. false is for where attesting costs too much;
+	// the policy's signing rule can require it.
 	SBOM *bool `json:"sbom,omitempty"`
 }
 
@@ -53,54 +55,32 @@ const AnyGitHubWorkflow = "^https://github.com/"
 // GitHubIssuer is the OIDC issuer of GitHub Actions.
 const GitHubIssuer = "https://token.actions.githubusercontent.com"
 
-// parseSigning reads metadata.signing: exactly one of key and an enabled
-// keyless, and a keyless identity that is a valid regular expression.
-// Keyless with enabled false signs nothing.
-func parseSigning(md object) *Signing {
-	sg, ok := md.Object("signing", `an object: {"key": ...} or {"keyless": {"enabled": true}}`)
-	if !ok {
-		return nil
+// NewSigning is how images are signed, from waas.yaml's deliver.signing or
+// the flags it fills: with key, or keyless (identity and issuer narrowing
+// whose signatures a promotion trusts; default any GitHub Actions workflow
+// of the repository); nil when neither, nothing is signed. sbom false signs
+// without attesting the SBOM.
+func NewSigning(key string, keyless bool, identity, issuer string, sbom bool) (*Signing, error) {
+	if err := sign.Check(key, keyless, identity); err != nil {
+		return nil, fmt.Errorf("signing: %w", err)
 	}
-	s := &Signing{}
-	if sg.Has("sbom") {
-		b := sg.Bool("sbom")
-		s.SBOM = &b
+	if key == "" && !keyless {
+		return nil, nil
 	}
-	if _, set := sg.m["key"]; set {
-		if s.Key = sg.Text("key"); s.Key == "" {
-			sg.add("%s must be a cosign key reference, such as gcpkms://...", sg.path("key"))
+	s := &Signing{Key: key}
+	if !sbom {
+		s.SBOM = &sbom
+	}
+	if keyless {
+		if identity == "" {
+			identity = AnyGitHubWorkflow
 		}
-	}
-	if _, set := sg.m["keyless"]; set {
-		kl, ok := sg.Object("keyless", `an object: {"enabled": true}`)
-		if !ok {
-			return nil
+		if issuer == "" {
+			issuer = GitHubIssuer
 		}
-		k := &Keyless{Enabled: kl.Bool("enabled"), Identity: kl.Text("identity"), Issuer: GitHubIssuer}
-		if kl.Has("identity") {
-			if _, err := regexp.Compile(k.Identity); k.Identity == "" || err != nil {
-				kl.add("%s must be a regular expression of the workflows trusted to sign", kl.path("identity"))
-			}
-		}
-		if kl.Has("issuer") {
-			if k.Issuer = kl.Text("issuer"); k.Issuer == "" {
-				kl.add("%s must be an OIDC issuer URL", kl.path("issuer"))
-			}
-		}
-		if k.Enabled {
-			if k.Identity == "" {
-				k.Identity = AnyGitHubWorkflow
-			}
-			s.Keyless = k
-		}
+		s.Keyless = &Keyless{Enabled: true, Identity: identity, Issuer: issuer}
 	}
-	if s.Key != "" && s.Keyless != nil {
-		sg.add("%s: key and keyless are exclusive", sg.At)
-	}
-	if s.Key == "" && s.Keyless == nil {
-		return nil // nothing to sign with: keyless not enabled
-	}
-	return s
+	return s, nil
 }
 
 // String says how images are signed.

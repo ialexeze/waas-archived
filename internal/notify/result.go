@@ -46,8 +46,11 @@ func ReadOne(file string) (Result, error) {
 	return r, nil
 }
 
-// Changed is whether the delivery changed what runs: it built or promoted.
-func (r Result) Changed() bool { return r.Outcome == "built" || r.Outcome == "promoted" }
+// Changed is whether the delivery changed what runs: it built, imported or
+// promoted.
+func (r Result) Changed() bool {
+	return r.Outcome == "built" || r.Outcome == "imported" || r.Outcome == "promoted"
+}
 
 // Line is r as a line of a notice.
 func (r Result) Line() string {

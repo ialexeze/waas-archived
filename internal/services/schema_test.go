@@ -2,7 +2,6 @@ package services
 
 import (
 	"reflect"
-	"strings"
 	"testing"
 )
 
@@ -62,23 +61,5 @@ services:
 	got := f.WithDefaults(f.Services[0])["extra"].(map[string]any)
 	if got["team"] != "web" || got["tier"].(interface{ String() string }).String() != "2" || got["owner"] == nil {
 		t.Errorf("extra = %#v, want team web, tier 2 and owner", got)
-	}
-}
-
-// A retired field says what replaced it.
-func TestParse_RetiredFields(t *testing.T) {
-	doc := `repositories:
-  shop: { project_type: nx }
-services:
-  - { name: web, version: "22" }
-`
-	_, err := Parse("s.yaml", []byte(doc))
-	for _, want := range []string{
-		"services[0].version is not a field: project: {version: …} replaced it",
-		"repositories.shop.project_type is not a field: project: {type: …} replaced it",
-	} {
-		if err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("err = %v, want it to mention %q", err, want)
-		}
 	}
 }

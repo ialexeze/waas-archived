@@ -29,24 +29,22 @@ func CheckPolicy(p *services.Plan, root string, today time.Time) []policy.Findin
 	}
 	var all []policy.Finding
 	for _, e := range p.Work() {
-		fs := p.Policy.Check(Subject(e, p.Name, p.BuildConfiguration, root), today)
+		fs := p.Policy.Check(Subject(p, e, root), today)
 		e.SetFindings(fs)
 		all = append(all, fs...)
 	}
 	return all
 }
 
-// Subject is entry e's delivery to environment, as the policy checks it:
-// its Dockerfile under root, its stage, and the build arguments its
-// project gives the image.
-func Subject(e services.Entry, environment, configuration, root string) policy.Subject {
-	path := e.Text("dockerfile")
-	if path == "" {
-		path = DefaultDockerfile
-	}
-	d := policy.Dockerfile{Path: path, Target: e.Text("docker_target")}
+// Subject is entry e's delivery in plan p, as the policy checks it: its
+// Dockerfile under root, its stage, the build arguments its project gives
+// the image, and how the image is signed.
+func Subject(p *services.Plan, e services.Entry, root string) policy.Subject {
+	environment, configuration := p.Name, p.BuildConfiguration
+	path := dockerfileOf(e)
+	d := policy.Dockerfile{Path: path, Target: e.Build().Target}
 	d.Content, d.Err = os.ReadFile(filepath.Join(root, path))
-	nx := e.Text("nx_project")
+	nx := e.Project().Name
 	if nx == "" {
 		nx = e.Name()
 	}
@@ -54,7 +52,8 @@ func Subject(e services.Entry, environment, configuration, root string) policy.S
 	if pr, err := build.New(e.Project().Type, s); err == nil {
 		d.Args = pr.BuildArgs()
 	}
-	return policy.Subject{Service: e.Name(), Environment: environment, Dockerfile: d}
+	return policy.Subject{Service: e.Name(), Environment: environment, Dockerfile: d,
+		Signed: p.Signing != nil, SBOM: p.Signing.AttestsSBOM()}
 }
 
 // Recheck checks e, a service of p, again, as a delivery from the plan is
@@ -65,7 +64,7 @@ func Recheck(p *services.Plan, e services.Entry, root string, today time.Time) e
 		return nil
 	}
 	var denied []string
-	for _, f := range p.Policy.Check(Subject(e, p.Name, p.BuildConfiguration, root), today) {
+	for _, f := range p.Policy.Check(Subject(p, e, root), today) {
 		if f.OnViolation == policy.Deny {
 			denied = append(denied, f.Message)
 		}

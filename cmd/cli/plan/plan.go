@@ -41,6 +41,7 @@ func Command(getCI func() ci.Context) *cobra.Command {
 	var branch, merged string
 	var o onlineFlags
 	var pipeline, from, dir, output string
+	var signing cmdutil.Signing
 	var includes []string
 	cmd := &cobra.Command{
 		Use:   "plan",
@@ -90,6 +91,9 @@ and checks both take pushes before any delivery starts.`,
 			r, err := r.Reach(from, base, dir, reachable)
 			if err != nil {
 				return err
+			}
+			if r.Signing, err = services.NewSigning(signing.Key, signing.Keyless, signing.Identity, signing.Issuer, signing.SBOM); err != nil {
+				return fmt.Errorf("plan: %w", err)
 			}
 			if r.ByName {
 				fmt.Fprintf(cmd.ErrOrStderr(), "ℹ️ No services file to read: delivering %s by its name\n", r.Service)
@@ -161,6 +165,7 @@ and checks both take pushes before any delivery starts.`,
 	}
 	cmdutil.RequestFlags(cmd.Flags(), &r)
 	fs := cmd.Flags()
+	cmdutil.SigningFlags(fs, &signing)
 	fs.StringVar(&from, "services-from", services.FromRepository, "where the services file is: repository (this one) or gitops (the GitOps repository, cloned with $GIT_TOKEN)")
 	fs.StringVar(&dir, "services-dir", "", "the directory -f and --catalog are in, there")
 	fs.StringVar(&branch, "branch", "", "the branch pushed to (default: the CI's, else git's current branch)")
@@ -212,7 +217,7 @@ func planOnline(cmd *cobra.Command, c ci.Context, p *services.Plan, o *onlineFla
 		o.tag = tag
 	}
 	d := dl.Deps{GitOpsDir: g.Dir, Git: g, Registry: registry.Remote{Insecure: o.insecure}}
-	if p.PromoteFrom != nil {
+	if p.Promotes() {
 		if d.Compare, err = source.For(c, o.compare, "", env.Get(env.GitHubToken, ""), ""); err != nil {
 			return err
 		}

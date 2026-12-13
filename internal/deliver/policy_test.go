@@ -21,7 +21,7 @@ func TestRecheck(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "web.Dockerfile"), []byte(dockerfile), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	e := services.Entry{"name": "web", "dockerfile": "web.Dockerfile", "docker_target": "web",
+	e := services.Entry{"name": "web", "build": map[string]any{"dockerfile": "web.Dockerfile", "target": "web"},
 		"directory": "20", "project": map[string]any{"type": "dotnet"}}
 	p := &services.Plan{Policy: &policy.Policy{OnViolation: policy.Deny,
 		BaseImages: &policy.BaseImageRule{Allow: []policy.Allowed{{Image: "mcr.microsoft.com/dotnet/aspnet"}}}}}
@@ -30,12 +30,12 @@ func TestRecheck(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "web.Dockerfile:3 FROM node:20") {
 		t.Errorf("err = %v", err)
 	}
-	e["docker_target"] = "ok"
+	e["build"] = map[string]any{"dockerfile": "web.Dockerfile", "target": "ok"}
 	if err := Recheck(p, e, root, time.Now()); err != nil {
 		t.Errorf("allowed stage: %v", err)
 	}
 	p.Policy.OnViolation = policy.Warn
-	e["docker_target"] = "web"
+	e["build"] = map[string]any{"dockerfile": "web.Dockerfile", "target": "web"}
 	if err := Recheck(p, e, root, time.Now()); err != nil {
 		t.Errorf("a warning fails: %v", err)
 	}
@@ -121,5 +121,19 @@ func TestRun_ScanIgnoreFileProblems(t *testing.T) {
 		if _, err := Run(context.Background(), r, d); err == nil || strings.Contains(strings.Join(f.log, "\n"), "push-image") {
 			t.Errorf("%s: err %v, log %v", path, err, f.log)
 		}
+	}
+}
+
+// The plan's signing is what the policy's signing rule checks.
+func TestCheckPolicy_Signing(t *testing.T) {
+	p := &services.Plan{Policy: &policy.Policy{Signing: &policy.SigningRule{Rule: policy.Rule{OnViolation: policy.Deny}}},
+		Services: services.Entries{{"name": "api", "action": services.Build}}}
+	p.Deliver, p.Name = true, "production"
+	if fs := CheckPolicy(p, t.TempDir(), time.Now()); !policy.Denied(fs) || !strings.Contains(fs[0].Message, "isn't signed") {
+		t.Errorf("unsigned: %+v", fs)
+	}
+	p.Signing = &services.Signing{Key: "k"}
+	if fs := CheckPolicy(p, t.TempDir(), time.Now()); len(fs) != 0 {
+		t.Errorf("signed: %+v", fs)
 	}
 }

@@ -1,15 +1,13 @@
 package services
 
 import (
-	"fmt"
-
 	"gopkg.in/yaml.v3"
 
 	"github.com/rollwright/waas/internal/strict"
 )
 
 // The services file's shape: every field it may set, decoded strictly, so
-// that a misspelt or retired field is refused rather than ignored. A team's
+// that a misspelt or removed field is refused rather than ignored. A team's
 // own fields go under extra, which WaaS carries and never reads.
 type fileSchema struct {
 	Metadata     *metadataSchema             `yaml:"metadata"`
@@ -23,7 +21,11 @@ type policySchema struct {
 	OnViolation string            `yaml:"on_violation"`
 	BaseImages  *baseImagesSchema `yaml:"base_images"`
 	ImageScan   *imageScanSchema  `yaml:"image_scan"`
-	Exceptions  []struct {
+	Signing     *struct {
+		ruleSchema `yaml:",inline"`
+		SBOM       bool `yaml:"sbom"`
+	} `yaml:"signing"`
+	Exceptions []struct {
 		Service string `yaml:"service"`
 		Rule    string `yaml:"rule"`
 		Reason  string `yaml:"reason"`
@@ -58,17 +60,18 @@ type metadataSchema struct {
 	Environments        []environmentSchema `yaml:"environments"`
 	DefaultEnvironments []string            `yaml:"default_environments"`
 	DeliverOn           *deliverOnSchema    `yaml:"deliver_on"`
-	Signing             *signingSchema      `yaml:"signing"`
 	readerFields        `yaml:",inline"`
 }
 
 type environmentSchema struct {
-	Name               string           `yaml:"name"`
-	Branch             string           `yaml:"branch"`
-	Domain             string           `yaml:"domain"`
-	BuildConfiguration string           `yaml:"build_configuration"`
-	DeliverOn          *deliverOnSchema `yaml:"deliver_on"`
-	Values             *valuesSchema    `yaml:"values"`
+	Name   string `yaml:"name"`
+	Branch string `yaml:"branch"`
+	Domain string `yaml:"domain"`
+	Build  *struct {
+		Configuration string `yaml:"configuration"`
+	} `yaml:"build"`
+	DeliverOn *deliverOnSchema `yaml:"deliver_on"`
+	Values    *valuesSchema    `yaml:"values"`
 }
 
 // readerFields are for the people who read the file, and extra for a
@@ -86,18 +89,46 @@ type serviceFields struct {
 	Environments []string       `yaml:"environments"`
 	Directory    string         `yaml:"directory"`
 	Project      *projectSchema `yaml:"project"`
-	NxProject    string         `yaml:"nx_project"`
-	Dockerfile   string         `yaml:"dockerfile"`
-	DockerTarget string         `yaml:"docker_target"`
+	Build        *buildSchema   `yaml:"build"`
+	Image        bool           `yaml:"image"`
+	Verify       *verifySchema  `yaml:"verify"`
 	ServiceType  string         `yaml:"service_type"`
-	Promote      *bool          `yaml:"promote"`
+	Promote      *promoteSchema `yaml:"promote"`
 	Tests        []testSchema   `yaml:"tests"`
 	Values       *valuesSchema  `yaml:"values"`
 	readerFields `yaml:",inline"`
+}
 
-	// Retired fields, declared to say what replaced them.
-	ProjectType any `yaml:"project_type"`
-	Version     any `yaml:"version"`
+// verifySchema is how an imported image's signature is checked: with a
+// key, or keyless.
+type verifySchema struct {
+	Key     string `yaml:"key"`
+	Keyless *struct {
+		Identity string `yaml:"identity"`
+		Issuer   string `yaml:"issuer"`
+	} `yaml:"keyless"`
+}
+
+type buildSchema struct {
+	Dockerfile string `yaml:"dockerfile"`
+	Target     string `yaml:"target"`
+	Context    string `yaml:"context"`
+}
+
+// promoteSchema is false, or where the image is promoted from: checked
+// when the file is read.
+type promoteSchema struct {
+	From    string `yaml:"from"`
+	Service string `yaml:"service"`
+}
+
+// UnmarshalYAML takes false (checked when the file is read), or the object.
+func (p *promoteSchema) UnmarshalYAML(n *yaml.Node) error {
+	if n.Kind == yaml.ScalarNode {
+		return nil
+	}
+	type plain promoteSchema
+	return strict.Node(n, (*plain)(p))
 }
 
 type entrySchema struct {
@@ -115,6 +146,7 @@ type projectSchema struct {
 	Type    string `yaml:"type"`
 	Version string `yaml:"version"`
 	Image   string `yaml:"image"`
+	Name    string `yaml:"name"`
 }
 
 // UnmarshalYAML takes the type alone, or the object.
@@ -146,16 +178,6 @@ func (d *deliverOnSchema) UnmarshalYAML(n *yaml.Node) error {
 	return strict.Node(n, (*plain)(d))
 }
 
-type signingSchema struct {
-	Key     string `yaml:"key"`
-	SBOM    *bool  `yaml:"sbom"`
-	Keyless *struct {
-		Enabled  bool   `yaml:"enabled"`
-		Identity string `yaml:"identity"`
-		Issuer   string `yaml:"issuer"`
-	} `yaml:"keyless"`
-}
-
 type valuesSchema struct {
 	Path  string `yaml:"path"`
 	Key   string `yaml:"key"`
@@ -178,28 +200,8 @@ type testSchema struct {
 }
 
 // checkSchema decodes raw strictly against fileSchema: every problem the
-// decoder finds, and each retired field with what replaced it.
+// decoder finds.
 func checkSchema(raw []byte) []string {
 	var f fileSchema
-	problems := strict.Problems(raw, &f)
-	for i, e := range f.Services {
-		problems = append(problems, e.retired(fmt.Sprintf("services[%d]", i))...)
-	}
-	for _, name := range sortedKeys(f.Repositories) {
-		r := f.Repositories[name]
-		problems = append(problems, r.retired("repositories."+name)...)
-	}
-	return problems
-}
-
-// retired says what replaced each retired field s sets.
-func (s serviceFields) retired(at string) []string {
-	var out []string
-	if s.ProjectType != nil {
-		out = append(out, at+".project_type is not a field: project: {type: …} replaced it")
-	}
-	if s.Version != nil {
-		out = append(out, at+".version is not a field: project: {version: …} replaced it")
-	}
-	return out
+	return strict.Problems(raw, &f)
 }

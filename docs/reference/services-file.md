@@ -5,10 +5,9 @@ A services file lists what repositories deliver. It lives in the GitOps reposito
 ```yaml
 metadata:
   deliver_on: merged
-  signing: { keyless: { enabled: true } }
   environments:
-    - { name: staging, branch: dev, domain: shop-staging, build_configuration: Release, deliver_on: push }
-    - { name: production, branch: main, domain: shop, build_configuration: Release }
+    - { name: staging, branch: dev, domain: shop-staging, build: { configuration: Release }, deliver_on: push }
+    - { name: production, branch: main, domain: shop, build: { configuration: Release } }
 
 repositories:
   shop-web: { project: { type: nx, version: "22" } }
@@ -40,7 +39,6 @@ A field this page doesn't list is refused, so a misspelt one never goes unnotice
 | `environments` | staging on `dev`, production on `main` | where services deliver, in promotion order ([Environments](#environments)) |
 | `default_environments` | every environment | where an entry without `environments` delivers |
 | `deliver_on` | `merged` | which pushes deliver, for every environment that doesn't say ([Which pushes deliver](#which-pushes-deliver)) |
-| `signing` | none | how images are signed ([Signing](#signing)) |
 | `description`, `notes`, `maintainer`, `requires` | | for the people who read the file; WaaS doesn't act on them |
 | `extra` | | your own fields ([Your own fields](#your-own-fields)) |
 
@@ -48,8 +46,8 @@ A field this page doesn't list is refused, so a misspelt one never goes unnotice
 
 ```yaml
 environments:
-  - { name: staging, branch: dev, domain: shop-staging, build_configuration: Release }
-  - { name: production, branch: main, domain: shop, build_configuration: Release }
+  - { name: staging, branch: dev, domain: shop-staging, build: { configuration: Release } }
+  - { name: production, branch: main, domain: shop, build: { configuration: Release } }
 ```
 
 | Field | What it is |
@@ -57,7 +55,7 @@ environments:
 | `name` | the environment, such as `staging` |
 | `branch` | the branch that delivers to it; a push to any other branch delivers nothing |
 | `domain` | completes each service's values key, `<name>-<domain>` (the name alone when empty) |
-| `build_configuration` | passed to the build: .NET's configuration |
+| `build.configuration` | passed to the build: .NET's configuration |
 | `deliver_on` | which pushes to `branch` deliver; this environment's own wins over `metadata.deliver_on` |
 | `values` | where images are written in this environment ([Where the image is written](#where-the-image-is-written)) |
 
@@ -97,11 +95,13 @@ One entry per service:
 | `environments` | `metadata.default_environments` | where it delivers |
 | `directory` | the root | the service's directory: .NET's `<directory>/<directory>.csproj` |
 | `project` | none | how the code is built ([Projects](#projects)) |
-| `nx_project` | `name` | the Nx project |
-| `dockerfile` | `Dockerfile` | the Dockerfile |
-| `docker_target` | the last stage | the Dockerfile stage |
+| `build.dockerfile` | `Dockerfile` | the Dockerfile |
+| `build.target` | the last stage | the Dockerfile stage |
+| `build.context` | the root | the build context |
+| `image` | `false` | `true`: deliver the image its Dockerfile names, instead of building ([Importing an image](#importing-an-image)) |
+| `verify` | none | with `image`: how the image's own signature is checked before it's imported |
 | `service_type` | `unknown` | for the record and the notice, such as `backend` |
-| `promote` | `true` | `false` always builds ([Promotion](#promotion)) |
+| `promote` | the environment before, the same service | where its image is promoted from, or `false` to always build ([Promotion](#promotion)) |
 | `tests` | none | the service's tests ([Tests](#tests)) |
 | `values` | the environment's | where its image is written |
 | `description`, `notes`, `maintainer`, `requires` | | for the people who read the file |
@@ -124,25 +124,25 @@ services:
 
 An entry's `extra` is laid over its repository's key by key, like `project`, and is carried in the plan with the rest of the entry, numbers as written (web's is `{team: storefront, tier: 1, oncall: "#shop-oncall"}`). The metadata's is for the file's readers alone.
 
-Two fields were retired, and the check names what replaced each: `project_type` is now `project: { type: … }`, and `version` is `project: { version: … }`.
-
 ## Projects
 
 `project` is how a service's code is built before its image, in the toolchain's image: nothing is installed on the runner, only Docker is needed.
 
 ```yaml
 project: { type: dotnet, version: "9.0.x", image: mirror.acme/dotnet-sdk:9.0 }
+project: { type: nx, name: web } # the Nx project, when it isn't the service's name
 project: nx                     # the type alone: its default version and image
 ```
 
 | `type` | Builds | Default image | Build arguments |
 |---|---|---|---|
 | `dotnet` | `dotnet restore <directory>/<directory>.csproj` | `mcr.microsoft.com/dotnet/sdk:<version>`, `9.0` | `ASPNETCORE_ENVIRONMENT`, `BUILD_CONFIGURATION`, `SERVICE_DIR` |
-| `nx` | `npm install`, `nx build <nx_project> --configuration=<environment>`, then checks `dist/apps/<nx_project>` | `node:<version>`, `22` | `NX_PROJECT` |
+| `nx` | `npm install`, `nx build <name> --configuration=<environment>`, then checks `dist/apps/<name>` | `node:<version>`, `22` | `NX_PROJECT` |
 | any other, or none | nothing: the Dockerfile builds it all | none | |
 
 - `version` is the toolchain's: .NET's, Node's for `nx`. `9.0.x` is the tag `9.0`.
 - `image` replaces the default, such as a mirror.
+- `name` is the project's name in its workspace, an Nx project's; default the service's name.
 - The repository is mounted at `/src`, the commands run as the runner's user, and `HOME` is a directory kept on the runner (`waas/home` in its cache directory), so NuGet's and npm's caches outlive the run.
 - A service's `project` merges over its repository's: `project: { version: "8.0.x" }` keeps the type.
 
@@ -198,31 +198,47 @@ A layer that sets `image` replaces the one below it whole:
 - The push rebases on whatever was pushed meanwhile, and retries; a rebase that conflicts stops, since another run wrote the same field.
 - A re-run changes nothing when every field already holds this run's image.
 
+## Importing an image
+
+A service that isn't built from your code, such as Keycloak or a vendor's agent, is delivered from the image it's given, through the same pipeline as a built one: policy, scan, signing and the SBOM, the GitOps write, the record and the notice. `image: true` says so, and its Dockerfile names the image:
+
+```dockerfile
+# keycloak/Dockerfile
+ARG VERSION=26.1.2
+FROM quay.io/keycloak/keycloak:${VERSION}
+```
+
+```yaml
+- { repository: platform-images, name: keycloak, image: true, build: { dockerfile: keycloak/Dockerfile } }
+```
+
+- **The Dockerfile is one `FROM`,** with only comments and `ARG`s before it, and no stage name. Anything more is a build, and the plan stops on it. That's a file Dependabot and Renovate keep current.
+- **Its tag is what the GitOps repository is given.** A digest, when the `FROM` pins one (`:26.1.2@sha256:…`), is what's delivered; else the tag's digest is looked up once, and everything after uses it.
+- **Delivering it:** its `post_build` tests run on the image, and the policy's `image_scan` scans it, both before anything is copied, so a failure copies nothing. Then it's copied to `<registry>/<name>-<domain>:<tag>`, signed with its SBOM attested, and written. The outcome is `imported`.
+- **Promotion compares tags:** when the environment before already runs the same tag, its copy is promoted; else the image is imported again.
+- **`verify`** checks the image's own signature first, with the verifiers signing uses: `verify: { key: <cosign key reference> }`, or `verify: { keyless: { identity: <regular expression>, issuer: <OIDC issuer> } }`. Without it, WaaS takes the image as checked already, by whoever chose it.
+- **Not with an import:** `project`, `build.target` and `build.context`, and `pre_build` tests: nothing is built.
+
+[`examples/images`](../../examples/images/) is a repository of imported images.
+
 ## Promotion
 
-When an environment delivers code the environment before it already built, `deliver` copies that image to the new name and writes its tag, instead of building again: when comparing the commit the earlier image was built from with the commit being delivered lists no changed files. The image is read where that environment writes it. With signing on, only an image with a valid signature is promoted, and the copy is signed; an image without one is built again. A copy within one registry mounts the layers rather than pulling them. Images must take their settings at runtime for this to be safe. A service opts out with `promote: false`; `deliver --promote=false` (the workflow's `promote` input) turns it off for every service.
+When an environment delivers code the environment before it already built, `deliver` copies that image to the new name and writes its tag, instead of building again: when comparing the commit the earlier image was built from with the commit being delivered lists no changed files. The image is read where that environment writes it. With signing on, only an image with a valid signature is promoted, and the copy is signed; an image without one is built again. A copy within one registry mounts the layers rather than pulling them. Images must take their settings at runtime for this to be safe.
+
+`promote` says where from:
+
+```yaml
+promote: false                              # never promote: always build
+promote: { from: staging }                  # promote from staging, the same service
+promote: { from: staging, service: api-v2 } # from a service of another name there
+# unset: the environment before this one, the same service
+```
+
+`from` is an environment, not a domain: two environments can share a domain. It promotes the environments after it in `metadata.environments`' order; `from` itself, and those before it, build. `service` is for a source of another name, such as a renamed service. `deliver --promote=false` (the workflow's `promote` input) turns promotion off for every service.
 
 ## Signing
 
-`metadata.signing` signs every image WaaS builds or promotes, with [cosign](https://github.com/sigstore/cosign), by digest, before its tag is written:
-
-```yaml
-signing:
-  keyless: { enabled: true }       # or: key: gcpkms://projects/<p>/locations/<l>/keyRings/<r>/cryptoKeys/<k>
-```
-
-- **Keyless** signs with the CI's OIDC identity: in GitHub Actions the job's token (`id-token: write`), elsewhere `$SIGSTORE_ID_TOKEN` (in GitLab, an `id_tokens` entry with the audience `sigstore`). A signature is trusted when a workflow of the same repository made it; `identity` (a regular expression of the signing workflows) and `issuer` narrow it, and delivering from GitLab, set them to GitLab's. Each signature is recorded in Sigstore's public transparency log; for private repositories, prefer a key.
-- **A key** (any cosign key reference) keeps signatures in the registry, with nothing in a public log. The delivery's credentials need to sign with it.
-
-**Every signed image carries its SBOM.** After signing, `deliver` has [Trivy](https://trivy.dev) read the pushed image's SBOM from the registry, in CycloneDX, and attests it with `cosign attest --type cyclonedx`, signed the same way (a promoted image gets its own). Without its attestation nothing is delivered. `sbom: false` turns it off, where attesting costs too much; `deliver --sbom=false` does too. The CI installs Trivy when the plan signs with an SBOM (the GitHub action and the GitLab template do); elsewhere `trivy` must be on `PATH`.
-
-```yaml
-signing:
-  key: gcpkms://…
-  sbom: false                      # sign, without the SBOM
-```
-
-From the GitOps repository to the cluster, an admission controller that reads cosign signatures (Kyverno's `verifyImages`, Sigstore's policy-controller) can refuse unsigned images, with the same key or identity, and require the SBOM attestation (`cosign verify-attestation --type cyclonedx`).
+How images are signed is how WaaS runs, so it's `waas.yaml`'s `deliver.signing`, not this file's ([Signing](waas-file.md#signing)). The policy's `signing` rule makes it a must ([Policy](#policy)).
 
 ## Policy
 
@@ -255,9 +271,9 @@ policy:
 - **`image`:** a reference without a tag (`nginx` is `docker.io/library/nginx`), or a prefix ending in `/*`.
 - **`version`:** a constraint on the tag's version, in [Masterminds semver](https://github.com/Masterminds/semver) syntax: `^1.27` (1.27 or later, under 2), `~1.27` (patches of 1.27), `>= 8.0, < 11`, `= 1.27.3`. Terraform's `~>` is refused, since Masterminds would read it differently. Without a version, any tag.
 
-The tag's version is its leading digits: `8.0-alpine` is 8.0, `v1.27.3-bookworm` is 1.27.3. Every `FROM` of the stage built (`docker_target`, else the last) and of the stages it reads (`FROM <stage>`, `COPY --from`, `RUN --mount=from=`) is checked, with the build arguments the delivery passes filled in over the `ARG` defaults. An earlier stage and `scratch` aren't images. A tag without a version, or a digest alone, can't meet a `version`.
+An imported service's `FROM` is checked the same way: the image it imports must be allowed. The tag's version is its leading digits: `8.0-alpine` is 8.0, `v1.27.3-bookworm` is 1.27.3. Every `FROM` of the stage built (`build.target`, else the last) and of the stages it reads (`FROM <stage>`, `COPY --from`, `RUN --mount=from=`) is checked, with the build arguments the delivery passes filled in over the `ARG` defaults. An earlier stage and `scratch` aren't images. A tag without a version, or a digest alone, can't meet a `version`.
 
-**`image_scan`** scans the image a delivery builds for known vulnerabilities, with [Trivy](https://trivy.dev), after it's built and before it's pushed: a denial pushes nothing. The CI installs Trivy only when the policy has `image_scan` (the GitHub action and the GitLab template do); elsewhere `trivy` must be on `PATH`.
+**`image_scan`** scans the image a delivery builds for known vulnerabilities, with [Trivy](https://trivy.dev), after it's built and before it's pushed: a denial pushes nothing. An imported image is scanned before it's copied. The CI installs Trivy only when the policy has `image_scan` (the GitHub action and the GitLab template do); elsewhere `trivy` must be on `PATH`.
 
 ```yaml
 policy:
@@ -279,4 +295,11 @@ policy:
 
 A service's ignore file lives in the GitOps repository, where the platform reviews it (a `CODEOWNERS` entry for its directory), never in the service's repository: Trivy is always given one, an empty file when the service has none, so a repository's own `.trivyignore` is never read. The finding names the vulnerabilities, the most severe first, with the version that fixes each. `WAAS_TRIVY_CACHE` keeps Trivy's database between runs.
 
-**When it's checked:** `base_images` is checked by `plan`, for every service that changes, before anything is built. Each finding is reported where the CI shows it (GitHub: the summary's Policy section and annotations on the run; elsewhere, the log) and carried on its service in the plan; `policy_warnings` counts the warnings. One denial stops the whole run: nothing delivers, so a monorepo commit never delivers in part. `deliver --plan` checks its service again before it builds. A `deliver` without a plan reads no services file, and no policy applies to it. `image_scan` runs in each delivery instead, since only the delivery has the image: its denial fails that service's delivery, and the others go on.
+**`signing`** is that every image delivered is signed, as `waas.yaml`'s `deliver.signing` says ([Signing](waas-file.md#signing)). Signing is `waas.yaml`'s, and a repository's own `waas.yaml` wins over the GitOps repository's, so without this rule a repository could leave signing out. `sbom: true` requires each image's SBOM attestation too.
+
+```yaml
+policy:
+  signing: { on_violation: deny, sbom: true }
+```
+
+**When it's checked:** `base_images` and `signing` are checked by `plan`, for every service that changes, before anything is built. Each finding is reported where the CI shows it (GitHub: the summary's Policy section and annotations on the run; elsewhere, the log) and carried on its service in the plan; `policy_warnings` counts the warnings. One denial stops the whole run: nothing delivers, so a monorepo commit never delivers in part. `deliver --plan` checks its service again before it builds. A `deliver` without a plan reads no services file, and no policy applies to it. `image_scan` runs in each delivery instead, since only the delivery has the image: its denial fails that service's delivery, and the others go on.

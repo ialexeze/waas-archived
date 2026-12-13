@@ -47,8 +47,6 @@ type File struct {
 	// Environments are metadata.environments: where the file's repositories
 	// deliver, and from which branch. Empty: the caller's defaults apply.
 	Environments Environments
-	// Signing is metadata.signing: how images are signed; nil, not at all.
-	Signing *Signing
 	// DeliverOn is metadata.deliver_on, which pushes deliver to an
 	// environment that doesn't say: DefaultDeliverOn when unset.
 	DeliverOn *DeliverOn

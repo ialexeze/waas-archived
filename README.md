@@ -16,6 +16,8 @@ A service's repository doesn't own its delivery: the platform does. The reposito
 
 It all runs in your CI, where the code lives: no servers to run, no access to your cluster. **WaaS** gets it to GitOps and leaves it there, for Argo CD or Flux to roll out.
 
+WaaS's job ends at the GitOps commit: every service goes the same way, through one pipeline, up to the tag it writes. What happens after it isn't WaaS's: how the change rolls out (canary, blue-green), traffic, health and rollback in the cluster, and the admission policy that checks signatures.
+
 ## Plan, deliver, notify
 
 WaaS is one program, the `waas` CLI, and delivering is two commands, or three:
@@ -30,8 +32,8 @@ waas notify --results results                                                   
   <img src="./assets/flow.svg" alt="Plan, then Deliver, then optionally Notify" width="720" />
 </p>
 
-- **Plan.** Resolves what each service should do: remain unchanged, promote an existing image or build a new one. Checks configuration, delivery rules and permissions before anything runs.
-- **Deliver.** Executes one service's plan. Promotes or builds, tests, pushes and signs the image, attests its SBOM, then updates its image reference in GitOps.
+- **Plan.** Resolves what each service should do: remain unchanged, promote an existing image, build a new one, or import the image it's given. Checks configuration, delivery rules and permissions before anything runs.
+- **Deliver.** Executes one service's plan. Promotes, builds or imports, tests, pushes and signs the image, attests its SBOM, then updates its image reference in GitOps.
 - **Notify.** Optionally sends one Slack summary of the run, including changed and failed services.
 
 A plan is a decision. A delivery carries it out. The GitOps commit is the result. The GitHub workflow, the GitLab template and a shell loop all run these same commands; your CI only decides when.
@@ -143,7 +145,7 @@ workflow:
   rules:
     - if: $CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "dev"
 include:
-  - remote: https://raw.githubusercontent.com/rollwright/waas/v0/gitlab/delivery.yml
+  - remote: https://raw.githubusercontent.com/rollwright/waas/v0/templates/gitlab/delivery.yml
 ```
 
 ```yaml
@@ -217,7 +219,7 @@ waas deliver [-f waas.yaml] --plan plan.json --service NAME [--result FILE]
 | `--github-packages`, `--nuget-source` | | the restore and the image build read GitHub Packages with `$WAAS_PACKAGE_TOKEN` |
 | `--dashboard-url` | | a link to the delivery in the GitOps controller, for the summary; `{environment}` and `{app}` are filled in |
 
-It outputs `outcome` (`unchanged`, `promoted` or `built`) and `status`, among [others](docs/reference/outputs.md#waas-deliver). Recording a delivery is the environment's to set: `WAAS_API_URL` (the [WaaS UI](docs/ui.md)) or `WAAS_METRICS_URL` (an endpoint of your own) ([Recording deliveries](docs/reference/environment.md#recording-deliveries)). A record that fails never fails the delivery.
+It outputs `outcome` (`unchanged`, `promoted`, `built` or `imported`) and `status`, among [others](docs/reference/outputs.md#waas-deliver). Recording a delivery is the environment's to set: `WAAS_API_URL` (the [WaaS UI](docs/ui.md)) or `WAAS_METRICS_URL` (an endpoint of your own) ([Recording deliveries](docs/reference/environment.md#recording-deliveries)). A record that fails never fails the delivery.
 
 ## `waas notify`
 

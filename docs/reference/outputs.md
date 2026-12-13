@@ -4,7 +4,7 @@ What each command writes for the CI that calls it: step outputs, the result file
 
 ## `waas plan`
 
-The plan is printed as JSON on stdout: its environment, and each service with what it will do (`action`: `build`, `promote` or `unchanged`). [`deliver --plan --service`](../../README.md#waas-deliver) reads it.
+The plan is printed as JSON on stdout: its environment, and each service with what it will do (`action`: `build`, `import`, `promote` or `unchanged`). [`deliver --plan --service`](../../README.md#waas-deliver) reads it.
 
 | Output | What it is |
 |---|---|
@@ -14,7 +14,7 @@ The plan is printed as JSON on stdout: its environment, and each service with wh
 | `environment` | where the push delivers; empty when nowhere |
 | `trigger` | why it delivers or doesn't: the environment's `deliver_on`, and whether this push meets it |
 | `domain`, `config` | the environment's domain and build configuration |
-| `promote_from_environment`, `promote_from_domain` | the environment it may promote from; empty when none |
+| `promote_from_environment`, `promote_from_domain` | the environment before, which services promote from unless their `promote` says otherwise; empty when none |
 | `monorepo`, `service` | whether the repository delivers several services; the polyrepo's service |
 | `all-services`, `<environment>-services` | every service the file gives the repository, as a JSON list; those of one environment |
 | `signing_key`, `signing_keyless`, `signing_identity`, `signing_issuer` | how images are signed; all empty when they aren't |
@@ -24,7 +24,7 @@ The plan is printed as JSON on stdout: its environment, and each service with wh
 
 | Output | What it is |
 |---|---|
-| `outcome` | `unchanged`, `promoted` or `built`; empty when it failed before deciding |
+| `outcome` | `unchanged`, `promoted`, `built` or `imported`; empty when it failed before deciding |
 | `status` | `success` or `failure` |
 | `duration` | how long it took, in seconds |
 | `no-changes`, `promoted` | `true` when the outcome is `unchanged`, `promoted` |
@@ -63,7 +63,7 @@ The plan is printed as JSON on stdout: its environment, and each service with wh
 
 ```yaml
 include:
-  - remote: "https://raw.githubusercontent.com/rollwright/waas/v0/gitlab/deliver.yml"
+  - remote: "https://raw.githubusercontent.com/rollwright/waas/v0/templates/gitlab/deliver.yml"
 stages: [deliver, notify]
 "deliver api":
   extends: .waas-deliver
@@ -80,4 +80,4 @@ notify:
 
 - A job `deliver <name>` per service that changes, extending `.waas-deliver` with `WAAS_PLAN_SERVICE` set to the service's name in the plan; then one `notify`, extending `.waas-notify`, after them all with their artifacts (the result files), and `WAAS_EXPECT` set to what each delivers as, for `notify --expect`.
 - With nothing to deliver, one job says so and the pipeline passes.
-- `--gitlab-include` names what is included, repeated for more: a URL, or an include entry as JSON (`{"project": "acme/ci", "file": "delivery.yml"}`). The files must define `.waas-deliver` and `.waas-notify`. [`gitlab/deliver.yml`](../../gitlab/deliver.yml) is WaaS's; a copy of your own may deliver differently, as long as it runs `waas deliver --plan plan.json --service "$WAAS_PLAN_SERVICE"`.
+- `--gitlab-include` names what is included, repeated for more: a URL, or an include entry as JSON (`{"project": "acme/ci", "file": "delivery.yml"}`). The files must define `.waas-deliver` and `.waas-notify`. [`templates/gitlab/deliver.yml`](../../templates/gitlab/deliver.yml) is WaaS's; a copy of your own may deliver differently, as long as it runs `waas deliver --plan plan.json --service "$WAAS_PLAN_SERVICE"`.

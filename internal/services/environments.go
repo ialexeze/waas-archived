@@ -9,8 +9,8 @@ import (
 //
 //	"metadata": {
 //	  "environments": [
-//	    { "name": "staging",    "branch": "dev",  "domain": "shop-dev", "build_configuration": "Release" },
-//	    { "name": "production", "branch": "main", "domain": "shop",     "build_configuration": "Release" }
+//	    { "name": "staging",    "branch": "dev",  "domain": "shop-dev", "build": { "configuration": "Release" } },
+//	    { "name": "production", "branch": "main", "domain": "shop",     "build": { "configuration": "Release" } }
 //	  ]
 //	}
 //
@@ -24,7 +24,8 @@ type Environment struct {
 	Branch string `json:"branch,omitempty"`
 	// Domain completes a service's values key, <name>-<domain>.
 	Domain string `json:"domain,omitempty"`
-	// BuildConfiguration is the build configuration (e.g. .NET's Release).
+	// BuildConfiguration is build.configuration, the build configuration
+	// (e.g. .NET's Release).
 	BuildConfiguration string `json:"build_configuration,omitempty"`
 	// DeliverOn is which pushes to Branch deliver. Unset in the file,
 	// metadata.deliver_on, else DefaultDeliverOn.
@@ -43,7 +44,10 @@ func parseEnvironments(md object) Environments {
 	names, branches := map[string]bool{}, map[string]string{}
 	for _, o := range md.Objects("environments", "a list", "an object") {
 		e := Environment{Name: o.Text("name"), Branch: o.Text("branch"), Domain: o.Text("domain"),
-			BuildConfiguration: o.Text("build_configuration"), DeliverOn: parseDeliverOn(o, "deliver_on")}
+			DeliverOn: parseDeliverOn(o, "deliver_on")}
+		if b, ok := o.Object("build", "an object: {configuration: …}"); ok {
+			e.BuildConfiguration = b.Text("configuration")
+		}
 		e.Values = parseValues(o, "values")
 		switch {
 		case e.Name == "":

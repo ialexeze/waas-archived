@@ -4,10 +4,10 @@
 
 | Path | Contents |
 |---|---|
-| `.github/workflows/` | The reusable workflows: `delivery.yml` |
-| `.github/templates/` | The actions: `plan`, `deliver` and `notify`, each a call of the CLI |
-| `.github/templates/` | `setup-waas`, which installs the CLI |
-| `gitlab/` | The GitLab CI/CD template: `delivery.yml` (included by clients) and `deliver.yml` (the child pipeline's jobs) |
+| `templates/` | One folder per CI WaaS supports natively |
+| `templates/github/` | GitHub's actions: `plan`, `deliver` and `notify`, each a call of the CLI, and `setup-waas`, which installs it |
+| `templates/gitlab/` | The GitLab CI/CD template: `delivery.yml` (included by clients) and `deliver.yml` (the child pipeline's jobs) |
+| `.github/workflows/` | The reusable workflow, `delivery.yml`, which must live here for GitHub to call it; it uses `templates/github`. And WaaS's own CI |
 | `cmd/`, `internal/`, `Makefile` | The `waas` CLI and `waas-ui`, and their build; every decision is in `internal/`, with tests, and `cmd/` only reads flags |
 | `e2e/` | The end-to-end test: the `waas` binary plans, delivers, promotes and notifies, as a CI runs it |
 | `ui/` | The WaaS UI's frontend (React, Vite), built into `internal/ui/web/dist` and embedded in `waas-ui` |

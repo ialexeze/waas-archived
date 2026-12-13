@@ -5,65 +5,41 @@ import (
 	"testing"
 )
 
-func signingOf(t *testing.T, signing string) (*Signing, error) {
-	t.Helper()
-	f, err := Parse("s.json", []byte(`{"metadata": {"signing": `+signing+`}, "services": []}`))
-	if err != nil {
-		return nil, err
-	}
-	return f.Signing, nil
-}
-
-func TestSigning(t *testing.T) {
-	s, err := signingOf(t, `{"key": "gcpkms://projects/p/locations/global/keyRings/r/cryptoKeys/images"}`)
+func TestNewSigning(t *testing.T) {
+	s, err := NewSigning("gcpkms://projects/p/locations/global/keyRings/r/cryptoKeys/images", false, "", "", true)
 	if err != nil || s.Key == "" || s.Keyless != nil {
 		t.Errorf("key: %+v, %v", s, err)
 	}
-	// A signed image carries its SBOM unless the platform says not.
+	// A signed image carries its SBOM unless sbom is false.
 	if !s.AttestsSBOM() || (*Signing)(nil).AttestsSBOM() {
 		t.Error("the SBOM is on by default, and off unsigned")
 	}
-	if s, err := signingOf(t, `{"key": "k", "sbom": false}`); err != nil || s.AttestsSBOM() {
+	if s, err := NewSigning("k", false, "", "", false); err != nil || s.AttestsSBOM() {
 		t.Errorf("sbom false: %+v, %v", s, err)
 	}
 
-	// Enabled alone: GitHub's issuer and any workflow; the repository is
+	// Keyless alone: GitHub's issuer and any workflow; the repository is
 	// checked when verifying.
-	s, err = signingOf(t, `{"keyless": {"enabled": true}}`)
+	s, err = NewSigning("", true, "", "", true)
 	if err != nil || s.Keyless == nil || s.Keyless.Identity != AnyGitHubWorkflow || s.Keyless.Issuer != GitHubIssuer {
-		t.Errorf("keyless enabled: %+v, %v", s, err)
+		t.Errorf("keyless: %+v, %v", s, err)
 	}
-
-	s, err = signingOf(t, `{"keyless": {"enabled": true, "identity": "^https://github.com/org/", "issuer": "https://idp"}}`)
+	s, err = NewSigning("", true, "^https://github.com/org/", "https://idp", true)
 	if err != nil || s.Keyless.Identity != "^https://github.com/org/" || s.Keyless.Issuer != "https://idp" {
 		t.Errorf("keyless narrowed: %+v, %v", s, err)
 	}
 
-	// Not enabled: nothing is signed.
-	if s, err := signingOf(t, `{"keyless": {"enabled": false}}`); err != nil || s != nil {
-		t.Errorf("keyless disabled: %+v, %v", s, err)
-	}
-	if f, _ := Parse("s.json", []byte(`{"services": []}`)); f.Signing != nil {
-		t.Error("no signing set, yet signing")
+	// Neither: nothing is signed.
+	if s, err := NewSigning("", false, "", "", true); err != nil || s != nil {
+		t.Errorf("unsigned: %+v, %v", s, err)
 	}
 }
 
-func TestSigning_Problems(t *testing.T) {
-	for name, tc := range map[string]struct{ signing, want string }{
-		"not an object":      {`"yes"`, "expected an object, got text"},
-		"unknown setting":    {`{"cert": "x"}`, "unknown field \"cert\""},
-		"empty key":          {`{"key": ""}`, "cosign key reference"},
-		"both":               {`{"key": "k", "keyless": {"enabled": true}}`, "exclusive"},
-		"keyless not object": {`{"keyless": true}`, `expected an object, got true or false`},
-		"enabled not bool":   {`{"keyless": {"enabled": "yes"}}`, "true or false"},
-		"bad identity":       {`{"keyless": {"enabled": true, "identity": "("}}`, "regular expression"},
-		"unknown keyless":    {`{"keyless": {"enabled": true, "subject": "x"}}`, "unknown field \"subject\""},
-		"sbom not bool":      {`{"key": "k", "sbom": "no"}`, "true or false"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			if _, err := signingOf(t, tc.signing); err == nil || !strings.Contains(err.Error(), tc.want) {
-				t.Errorf("err = %v, want it to mention %q", err, tc.want)
-			}
-		})
+func TestNewSigning_Problems(t *testing.T) {
+	if _, err := NewSigning("k", true, "", "", true); err == nil || !strings.Contains(err.Error(), "not both") {
+		t.Errorf("both: %v", err)
+	}
+	if _, err := NewSigning("", true, "(", "", true); err == nil || !strings.Contains(err.Error(), "regular expression") {
+		t.Errorf("bad identity: %v", err)
 	}
 }

@@ -38,6 +38,9 @@ func parsePolicy(root object) *policy.Policy {
 	if so, ok := po.Object(policy.ImageScan, "an object: {on_violation: ...}"); ok {
 		p.ImageScan = parseImageScan(so)
 	}
+	if so, ok := po.Object(policy.Signing, "an object: {on_violation: ..., sbom: true}"); ok {
+		p.Signing = &policy.SigningRule{Rule: parseRule(so), SBOM: so.Bool("sbom")}
+	}
 	for _, e := range po.Objects("exceptions", "a list", "an object: {service, rule, reason, until}") {
 		x := policy.Exception{Service: e.Text("service"), Rule: e.Text("rule"), Reason: e.Text("reason"), Until: e.Text("until")}
 		if x.Service == "" {

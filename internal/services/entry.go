@@ -22,19 +22,14 @@ func (e Entry) Repository() string { return e.Text("repository") }
 // Text is the text field key, "" when it isn't set or isn't text.
 func (e Entry) Text(key string) string { return e.fields().Text(key) }
 
-// Promotes says the service may promote from the environment before: true
-// unless it sets "promote": false.
-func (e Entry) Promotes() bool { return e.fields().BoolOr("promote", true) }
-
 // fields reads the entry's fields, checked when the file was read.
 func (e Entry) fields() object { return fields("service", e) }
 
 // What a plan adds to each entry.
 const (
 	fieldDeliveryName = "delivery_name"
-	fieldFromName     = "delivery_name_from"
+	fieldPromotion    = "promotion"
 	fieldGitOps       = "gitops"
-	fieldGitOpsFrom   = "gitops_from"
 	fieldAction       = "action"
 	fieldCurrent      = "current"
 	fieldNext         = "next"
@@ -47,15 +42,38 @@ const (
 // environment (Key), "" before planning.
 func (e Entry) DeliveryName() string { return e.Text(fieldDeliveryName) }
 
-// DeliveryNameFrom is its delivery name in the environment promoted from, ""
-// when the plan promotes from none.
-func (e Entry) DeliveryNameFrom() string { return e.Text(fieldFromName) }
-
 // GitOps is where the service's image is written in the plan's environment.
 func (e Entry) GitOps() (Target, error) { return targetOf(e[fieldGitOps]) }
 
-// GitOpsFrom is where it is read in the environment promoted from.
-func (e Entry) GitOpsFrom() (Target, error) { return targetOf(e[fieldGitOpsFrom]) }
+// PromotionSource is where a planned service's image may be promoted from:
+// the environment, the service's delivery name there, and where its image
+// is read there.
+type PromotionSource struct {
+	Environment  string `json:"environment"`
+	DeliveryName string `json:"delivery_name"`
+	GitOps       Target `json:"gitops"`
+}
+
+// PromotesFrom is where the plan promotes the service from; nil when it
+// promotes from nowhere.
+func (e Entry) PromotesFrom() (*PromotionSource, error) {
+	v, set := e[fieldPromotion]
+	if !set || v == nil {
+		return nil, nil
+	}
+	var src PromotionSource
+	raw, err := json.Marshal(v)
+	if err == nil {
+		err = json.Unmarshal(raw, &src)
+	}
+	if err != nil || src.Environment == "" || src.DeliveryName == "" || src.GitOps.Path == "" {
+		return nil, fmt.Errorf("%s: %s is not a promotion source: {environment, delivery_name, gitops}", fieldPromotion, raw)
+	}
+	return &src, nil
+}
+
+// promotes says the plan promotes the service from somewhere.
+func (e Entry) promotes() bool { return e[fieldPromotion] != nil }
 
 // Change is what an online plan found a service will do.
 type Change struct {

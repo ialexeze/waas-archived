@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert/yaml"
+
+	"github.com/rollwright/waas/internal/policy"
 )
 
 // run runs the waas command with args, its output into stdout.
@@ -51,7 +53,7 @@ func TestPlain(t *testing.T) {
 // run time.
 func TestTemplatesParse(t *testing.T) {
 	n := 0
-	for _, root := range []string{"../../.github/templates", "../../.github/workflows", "../../gitlab", "../../examples"} {
+	for _, root := range []string{"../../templates/github", "../../.github/workflows", "../../templates/gitlab", "../../examples"} {
 		err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
 			if err != nil || d.IsDir() || !(strings.HasSuffix(path, ".yml") || strings.HasSuffix(path, ".yaml")) {
 				return err
@@ -104,5 +106,22 @@ func TestValidate(t *testing.T) {
 	}
 	if err := run([]string{"validate", "-f", filepath.Join(dir, "bad")}, io.Discard); err == nil || !strings.Contains(err.Error(), `unknown field "registrys"`) {
 		t.Errorf("a bad waas.yaml: %v", err)
+	}
+}
+
+// The images example's Dockerfiles are imports: one FROM each, with a tag.
+func TestExampleImages(t *testing.T) {
+	files, _ := filepath.Glob("../../examples/images/*/Dockerfile")
+	if len(files) == 0 {
+		t.Fatal("no Dockerfiles")
+	}
+	for _, f := range files {
+		raw, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := policy.ImageOnly(raw, nil); err != nil {
+			t.Errorf("%s: %v", f, err)
+		}
 	}
 }
