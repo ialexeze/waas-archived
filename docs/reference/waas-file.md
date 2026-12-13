@@ -11,7 +11,7 @@ services:
 registry: europe-docker.pkg.dev/acme/images
 dashboards:
   gitops: { name: Argo CD, url: "https://argocd.acme.dev/applications/argocd/{app}-{environment}" }
-  deliveries: { waas: { url: https://waas.acme.dev } }
+  deliveries: { name: Grafana, url: https://metrics.acme.dev/deliveries }
 ```
 
 It is YAML or JSON (`waas.yaml`, `waas.yml` or `waas.json`; more than one of them in a directory is an error), and it is read strictly: a field this page doesn't list is refused, with the line it's on.
@@ -59,8 +59,7 @@ The GitOps repository's file can't set what is needed to read it, or what is rea
 | `notify.mention` | | who a notice calls: `@channel`, `@here`, or a Slack id |
 | `notify.always` | `false` | notify even when nothing changed and nothing failed |
 | `dashboards.gitops.name`, `.url` | | the GitOps controller's link to the delivery's app ([Dashboards](#dashboards)) |
-| `dashboards.deliveries.waas.url` | | the WaaS UI: deliveries are recorded and linked there |
-| `dashboards.deliveries.custom.name`, `.url`, `.service_link` | | a system of your own deliveries are recorded to, instead |
+| `dashboards.deliveries.name`, `.url`, `.service_link` | | where deliveries are recorded and linked ([Dashboards](#dashboards)) |
 
 What changes run to run (the branch, the commit, the tag, which planned service `deliver` runs, `--result`) is a flag. Secrets are never in the file: WaaS reads them from its environment, as [the environment reference](environment.md) lists.
 
@@ -69,7 +68,7 @@ What changes run to run (the branch, the commit, the tag, which planned service 
 `dashboards` are where a delivery can be seen. Each delivery's summary, and each service's line in the notice, links them:
 
 > **Argo CD live deployment:** [backend in staging](https://argocd.acme.dev/applications/argocd/backend-staging)
-> **WaaS deliveries:** [api-staging in staging](https://waas.acme.dev/?environment=staging&service=api-staging)
+> **Grafana deliveries:** [api-staging in staging](https://grafana.acme.dev/d/deliveries?var-service=api-staging&var-env=staging)
 
 ```yaml
 dashboards:
@@ -77,23 +76,13 @@ dashboards:
     name: Argo CD        # or Flux, or anything: the link's label
     url: "https://argocd.acme.dev/applications/argocd/{app}-{environment}"
   deliveries:
-    waas:                # the WaaS UI
-      url: https://waas.acme.dev
+    name: Grafana        # the link's label
+    url: https://metrics.acme.dev/deliveries
+    service_link: "https://grafana.acme.dev/d/deliveries?var-service={service}&var-env={environment}"
 ```
 
 - **`gitops`** is the GitOps controller's view of the app the delivery wrote: `url` is a template of `{environment}`, `{app}` (the values file's name, `backend` for `backend.yaml`) and `{service}`. A service with `write: false` writes no app, so it has no such link.
-- **`deliveries`** is where each delivery that changed something or failed is recorded, and seen: one of `waas` and `custom`.
-  - **`waas`:** the [WaaS UI](https://github.com/rollwright/waas-ui) at `url`. The record goes to `<url>/api/record`; the link is its page for the service in its environment.
-  - **`custom`:** a system of your own, `name` its label. The record is posted to `url` as it is ([Recording deliveries](environment.md#recording-deliveries)); the link is `service_link`, a template of `{service}`, `{environment}`, `{status}`, `{image_tag}`, `{commit}` and `{run_id}`, else the `url` the endpoint answers with.
-
-  ```yaml
-  dashboards:
-    deliveries:
-      custom:
-        name: Grafana
-        url: https://metrics.acme.dev/deliveries
-        service_link: "https://grafana.acme.dev/d/deliveries?var-service={service}&var-env={environment}"
-  ```
+- **`deliveries`** is where each delivery that changed something or failed is recorded, and seen: a system that keeps them, `name` its label. The record is POSTed to `url` as it is ([Recording deliveries](environment.md#recording-deliveries)); the link is `service_link`, a template of `{service}`, `{environment}`, `{status}`, `{image_tag}`, `{commit}` and `{run_id}`, else the `url` the endpoint answers with.
 
 Every URL is an http or https address, or the file is refused. The same file works in any CI: only the secret a record signs in with (`WAAS_API_KEY`, else the CI's OIDC token) is the environment's. A link a CI masked (`***/…`, when the URL is also a secret's value) is left out of the summary, with a warning, rather than linking the run's own page.
 

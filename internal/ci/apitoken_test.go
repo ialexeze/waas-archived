@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// The key wins; then the token given; then one the CI issues, for waas-ui.
+// The key wins; then the token given; then one the CI issues, for waas.
 func TestApiToken(t *testing.T) {
 	var audience string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -22,7 +22,7 @@ func TestApiToken(t *testing.T) {
 	for _, tc := range []struct{ key, given, want, wantAudience string }{
 		{"k", "g", "k", ""},
 		{"", "g", "g", ""},
-		{"", "", "issued", "waas-ui"},
+		{"", "", "issued", "waas"},
 	} {
 		audience = ""
 		got, err := ApiToken(ctx, gh, tc.key, tc.given)

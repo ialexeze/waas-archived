@@ -9,7 +9,8 @@ dashboards:
     name: Argo CD
     url: "https://argocd.acme.dev/applications/argocd/{app}-{environment}"
   deliveries:
-    waas: { url: https://waas.acme.dev }
+    name: Grafana
+    url: https://metrics.acme.dev/deliveries
 deliver:
   # Every image signed with the Cloud KMS key, and its SBOM attested: kept in
   # the registry, nothing in a public log. The policy's signing rule holds a

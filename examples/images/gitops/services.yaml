@@ -28,12 +28,12 @@ services:
   # what runs is pinned elsewhere, such as the Terraform that installs it.
   # Never promoted; each environment imports its own once per version.
   - repository: platform-images
-    name: waas-ui
+    name: kyverno
     image: true
     write: false
-    build: { dockerfile: waas-ui/Dockerfile }
-    # WaaS's release signs the image keyless, from its release workflow.
+    build: { dockerfile: kyverno/Dockerfile }
+    # Kyverno's release signs the image keyless, from its release workflow.
     verify:
       keyless:
-        identity: "^https://github.com/rollwright/waas/"
+        identity: "^https://github.com/kyverno/kyverno/"
         issuer: https://token.actions.githubusercontent.com

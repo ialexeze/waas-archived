@@ -1,6 +1,6 @@
 // Package metrics records each delivery: a Delivery is POSTed as JSON to
-// an endpoint, the WaaS UI's or one of your own, signed in with an API key or
-// the CI's OIDC token as Authorization: Bearer.
+// an endpoint that keeps deliveries, signed in with an API key or the CI's
+// OIDC token as Authorization: Bearer.
 package metrics
 
 import (
@@ -72,24 +72,7 @@ type Recorded struct {
 
 var _ Recorder = API{}
 
-// uiRecord is where the WaaS UI (rollwright/waas-ui) takes a delivery,
-// under its URL.
-const uiRecord = "/api/record"
-
-// Endpoint is where deliveries are recorded: the WaaS UI at uiURL (its
-// uiRecord), or url as it is, for a system of your own. One or the
-// other: both is an error. Neither is "": nothing is recorded.
-func Endpoint(uiURL, url string) (string, error) {
-	switch {
-	case uiURL != "" && url != "":
-		return "", fmt.Errorf("dashboards.deliveries: the WaaS UI and a custom endpoint are both set: record to one")
-	case uiURL != "":
-		return strings.TrimSuffix(uiURL, "/") + uiRecord, nil
-	}
-	return url, nil
-}
-
-// API is the endpoint at URL (see Endpoint), signed in with Token: an API
+// API is the endpoint at URL, signed in with Token: an API
 // key or an OIDC token.
 type API struct {
 	URL, Token string
@@ -131,9 +114,8 @@ func (a API) Record(ctx context.Context, d Delivery) (Recorded, error) {
 // Link is where a recorded delivery d can be seen, or "" when nowhere:
 // template, when set, filled from d ({service}, {environment}, {status},
 // {image_tag}, {commit} and {run_id}, each escaped for a URL); else the URL
-// the endpoint answered with; else, with the WaaS UI at uiURL, its page for
-// d's service and environment.
-func Link(template, uiURL string, r Recorded, d Delivery) string {
+// the endpoint answered with.
+func Link(template string, r Recorded, d Delivery) string {
 	switch {
 	case template != "":
 		return strings.NewReplacer(
@@ -146,9 +128,6 @@ func Link(template, uiURL string, r Recorded, d Delivery) string {
 		).Replace(template)
 	case r.URL != "":
 		return r.URL
-	case uiURL != "":
-		q := url.Values{"environment": {d.Environment}, "service": {d.Service}}
-		return strings.TrimSuffix(uiURL, "/") + "/?" + q.Encode()
 	}
 	return ""
 }

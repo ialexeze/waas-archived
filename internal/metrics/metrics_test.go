@@ -63,30 +63,6 @@ func TestRecordRefused(t *testing.T) {
 	}
 }
 
-func TestEndpoint(t *testing.T) {
-	for _, c := range []struct {
-		name, ui, url, want, err string
-	}{
-		{name: "neither", want: ""},
-		{name: "the WaaS UI", ui: "https://waas.example/", want: "https://waas.example/api/record"},
-		{name: "your own, as it is", url: "https://metrics.example/hooks/deliveries", want: "https://metrics.example/hooks/deliveries"},
-		{name: "both", ui: "https://waas.example", url: "https://metrics.example/x", err: "both set"},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			got, err := Endpoint(c.ui, c.url)
-			if c.err != "" {
-				if err == nil || !strings.Contains(err.Error(), c.err) {
-					t.Fatalf("err = %v, want %q", err, c.err)
-				}
-				return
-			}
-			if err != nil || got != c.want {
-				t.Fatalf("Endpoint = %q, %v; want %q", got, err, c.want)
-			}
-		})
-	}
-}
-
 // An endpoint that answers with a url gives the delivery's link; any other
 // answer is fine.
 func TestRecordAnswer(t *testing.T) {
@@ -109,17 +85,16 @@ func TestRecordAnswer(t *testing.T) {
 func TestLink(t *testing.T) {
 	d := Delivery{Service: "api shop", Environment: "staging", Status: "success", ImageTag: "build-3", Commit: "abcdef0", RunID: "9"}
 	for _, c := range []struct {
-		name, template, ui, answered, want string
+		name, template, answered, want string
 	}{
 		{name: "nothing to link", want: ""},
-		{name: "the WaaS UI", ui: "https://waas.example/", want: "https://waas.example/?environment=staging&service=api+shop"},
-		{name: "the endpoint's answer", ui: "https://waas.example", answered: "https://m.example/7", want: "https://m.example/7"},
-		{name: "a template wins", ui: "https://waas.example", answered: "https://m.example/7",
+		{name: "the endpoint's answer", answered: "https://m.example/7", want: "https://m.example/7"},
+		{name: "a template wins", answered: "https://m.example/7",
 			template: "https://g.example/d?s={service}&e={environment}&st={status}&t={image_tag}&c={commit}&r={run_id}",
 			want:     "https://g.example/d?s=api+shop&e=staging&st=success&t=build-3&c=abcdef0&r=9"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			if got := Link(c.template, c.ui, Recorded{URL: c.answered}, d); got != c.want {
+			if got := Link(c.template, Recorded{URL: c.answered}, d); got != c.want {
 				t.Errorf("Link = %q, want %q", got, c.want)
 			}
 		})

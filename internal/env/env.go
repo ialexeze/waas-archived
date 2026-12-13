@@ -70,7 +70,7 @@ const (
 	APIKey = "WAAS_API_KEY"
 	// APIIDToken is the OIDC token sent to the endpoint, where the CI
 	// can't be asked for one: in GitLab an id_tokens entry with aud
-	// waas-ui.
+	// waas.
 	APIIDToken = "WAAS_API_ID_TOKEN"
 	// SlackWebhook is the Slack incoming webhook notices go to.
 	SlackWebhook = "SLACK_WEBHOOK_URL"

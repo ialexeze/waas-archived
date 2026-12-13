@@ -35,6 +35,4 @@ To release, run `make release VERSION=v1.2.3` on an up-to-date `main`, push the 
 - `make release` also moves the major tag (`v1`) to the release, locally; push it once the release is published, so `@v1` never points at a release without its CLI. The workflow can't move it: a release commit changes workflow files, which its token may not push.
 - `setup-waas` installs the CLI that goes with the ref it runs at: a release's own binary at `@v1.2.3`, the latest release at `@v1`, and at `@main` (or any branch or commit) it builds the CLI from its own checkout, so templates and CLI always match.
 
-The WaaS UI, which shows the deliveries WaaS records, is its own repository, [rollwright/waas-ui](https://github.com/rollwright/waas-ui), released on its own.
-
 To add a project type, implement `build.Project` in `internal/build` (its build commands, artifacts, image build arguments and toolchain), return it from `build.New` for that `project.type`, and give its toolchain image and default version in `toolchains`.

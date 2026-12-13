@@ -132,7 +132,7 @@ func TestDeliver_Unchanged(t *testing.T) {
 	}
 }
 
-// A delivery records itself where waas.yaml's dashboards.deliveries.custom
+// A delivery records itself where waas.yaml's dashboards.deliveries
 // says: a failure is recorded, an unchanged run
 // isn't.
 func TestDeliver_Records(t *testing.T) {
@@ -146,10 +146,10 @@ func TestDeliver_Records(t *testing.T) {
 	t.Setenv("WAAS_API_KEY", "k")
 
 	origin := gitopsOrigin(t, "build-12-sha-0bf6e22")
-	if _, log, err := deliver(t, "--set", "gitops.repo="+origin, "--set", "dashboards.deliveries.custom.url="+srv.URL); err != nil || len(posts) != 0 {
+	if _, log, err := deliver(t, "--set", "gitops.repo="+origin, "--set", "dashboards.deliveries.url="+srv.URL); err != nil || len(posts) != 0 {
 		t.Errorf("unchanged: %v, posts %q\n%s", err, posts, log)
 	}
-	if _, _, err := deliver(t, "--set", "gitops.repo="+filepath.Join(t.TempDir(), "nope.git"), "--set", "dashboards.deliveries.custom.url="+srv.URL); err == nil {
+	if _, _, err := deliver(t, "--set", "gitops.repo="+filepath.Join(t.TempDir(), "nope.git"), "--set", "dashboards.deliveries.url="+srv.URL); err == nil {
 		t.Fatal("no repository: no error")
 	}
 	if len(posts) != 1 || !strings.HasPrefix(posts[0], "Bearer k ") || !strings.Contains(posts[0], `"status":"failure"`) ||

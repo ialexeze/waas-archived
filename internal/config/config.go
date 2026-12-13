@@ -58,23 +58,10 @@ type Dashboard struct {
 	URL  string `yaml:"url" json:"url,omitempty"`
 }
 
-// Deliveries is where deliveries are recorded and seen: the WaaS UI, or a
-// system of your own. One of the two.
+// Deliveries is where deliveries are recorded and seen, Name: each delivery
+// is posted to URL as it is, and seen at ServiceLink, a template, else at the
+// URL the endpoint answers with.
 type Deliveries struct {
-	WaaS   *WaaSDeliveries   `yaml:"waas" json:"waas,omitempty"`
-	Custom *CustomDeliveries `yaml:"custom" json:"custom,omitempty"`
-}
-
-// WaaSDeliveries is the WaaS UI, at URL: deliveries are recorded at
-// <URL>/api/record and seen at its page for the service.
-type WaaSDeliveries struct {
-	URL string `yaml:"url" json:"url,omitempty"`
-}
-
-// CustomDeliveries is a system of your own, Name: each delivery is posted
-// to URL as it is, and seen at ServiceLink, a template, else at the URL the
-// endpoint answers with.
-type CustomDeliveries struct {
 	Name        string `yaml:"name" json:"name,omitempty"`
 	URL         string `yaml:"url" json:"url,omitempty"`
 	ServiceLink string `yaml:"service_link" json:"service_link,omitempty"`
@@ -313,16 +300,9 @@ func (d *Dashboards) problems() []string {
 		check("dashboards.gitops.url", g.URL)
 	}
 	if v := d.Deliveries; v != nil {
-		switch {
-		case (v.WaaS == nil) == (v.Custom == nil):
-			out = append(out, "dashboards.deliveries: one of waas: {url} and custom: {name, url, service_link}")
-		case v.WaaS != nil:
-			check("dashboards.deliveries.waas.url", v.WaaS.URL)
-		default:
-			check("dashboards.deliveries.custom.url", v.Custom.URL)
-			if l := v.Custom.ServiceLink; l != "" {
-				check("dashboards.deliveries.custom.service_link", l)
-			}
+		check("dashboards.deliveries.url", v.URL)
+		if l := v.ServiceLink; l != "" {
+			check("dashboards.deliveries.service_link", l)
 		}
 	}
 	return out
