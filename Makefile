@@ -14,7 +14,7 @@ PLATFORMS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64
 
 UI_LDFLAGS := -X main.Version=$(GIT_VERSION)
 
-.PHONY: check fmt vet test e2e build dist clean release ui ui-check build-ui run-ui image-ui chart-check chart-ui manifest-ui
+.PHONY: check fmt vet test e2e build dist clean release ui ui-check build-ui run-ui image-ui chart-check chart-ui manifest-ui vuln vuln-cli vuln-ui
 
 # check is what a pull request must pass: formatted, vetted, tested.
 check: vet test
@@ -75,6 +75,21 @@ run-ui: build-ui
 UI_IMAGE ?= waas-ui:dev
 image-ui:
 	docker build -f cmd/waas-ui/Dockerfile --build-arg VERSION=$(GIT_VERSION) -t $(UI_IMAGE) .
+
+# vuln fails on a known vulnerability in the CLI or the UI: govulncheck on
+# their Go code, which reports only what the code can reach (the standard
+# library of the Go that builds it included), and Trivy on the UI's image, its
+# base and binary, for a CRITICAL or HIGH finding that has a fix.
+GOVULNCHECK ?= go run golang.org/x/vuln/cmd/govulncheck@v1.11.0
+TRIVY ?= trivy
+vuln: vuln-cli vuln-ui
+
+vuln-cli:
+	$(GOVULNCHECK) ./cmd/waas/...
+
+vuln-ui: image-ui
+	$(GOVULNCHECK) ./cmd/waas-ui/...
+	$(TRIVY) image --quiet --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 $(UI_IMAGE)
 
 # chart-check lints the waas-ui chart and renders it with every option on.
 chart-check:

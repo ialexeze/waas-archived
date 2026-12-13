@@ -44,11 +44,9 @@ jobs:
           cache-dependency-path: ui/package-lock.json
       - name: Check
         run: make check
-      # waas-ui with its frontend built in, and its image
+      # waas-ui with its frontend built in (its image: the vuln job)
       - name: Build the UI
         run: make build-ui && bin/waas-ui --version
-      - name: Build the UI's image
-        run: make image-ui
       - name: Check the UI's chart
         run: make chart-check
       # install.sh installs and verifies a real release
@@ -57,6 +55,19 @@ jobs:
           WAAS_VERSION: v0.1.0
           WAAS_INSTALL_DIR: ${{ runner.temp }}/waas-bin
         run: sh install.sh && "$WAAS_INSTALL_DIR/waas" version
+
+  # Known vulnerabilities in the CLI and the UI, its image built and scanned:
+  # what a release would ship, caught before it merges.
+  vuln:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: aquasecurity/setup-trivy@v0.3.1
+      - name: Check for known vulnerabilities
+        run: make vuln
 
   # The waas binary delivers as a CI does: plan, deliver (a .NET project in
   # its SDK's image, tests before and after the build, one in jig's cluster),
