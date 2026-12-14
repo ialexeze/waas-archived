@@ -16,6 +16,8 @@ A service's repository doesn't own its delivery: the platform does. The reposito
 
 It all runs in your CI, where the code lives: no servers to run, no access to your cluster. **WaaS** gets it to GitOps and leaves it there, for Argo CD or Flux to roll out.
 
+**WaaS lives in git.** It has no server and no database. Its configuration is in git: `waas.yaml` and the services file. So is its state: what each environment runs is in the GitOps repository's values, what waits for a person is in its pull requests, and what each image was built from is in its tag. It writes only to git and your registry; your CI keeps the secrets. Recording each delivery to an endpoint and notifying Slack are optional, and nothing depends on them.
+
 ## Plan, deliver, notify
 
 WaaS is one program, the `waas` CLI, and delivering is two commands, or three:
