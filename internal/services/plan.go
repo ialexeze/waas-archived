@@ -89,6 +89,25 @@ func (p *Plan) Work() Entries {
 	return out
 }
 
+// JobMatrix is Work as a CI's job matrix: each service's name and what the
+// plan adds to it (where it is written, where it promotes from, its
+// action, …), never what the file declares. A delivery reads that from the
+// plan, and a client's free text, such as a test's script, is then never a
+// job output, which a CI drops whole when it holds anything like a secret.
+func (p *Plan) JobMatrix() []Entry {
+	out := []Entry{}
+	for _, e := range p.Work() {
+		m := Entry{"name": e.Name()}
+		for _, k := range planFields {
+			if v, ok := e[k]; ok {
+				m[k] = v
+			}
+		}
+		out = append(out, m)
+	}
+	return out
+}
+
 // Total is how many services take an action.
 type Total struct {
 	Action string
