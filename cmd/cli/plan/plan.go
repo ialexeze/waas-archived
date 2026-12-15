@@ -121,7 +121,7 @@ and checks both take pushes before any delivery starts.`,
 				return fmt.Errorf("plan: the policy denies this run (%d denied, see the Policy section); nothing delivers", policy.Count(findings, policy.Deny))
 			}
 			work := p.Work()
-			list, _ := json.Marshal(work)
+			list, _ := json.Marshal(p.JobMatrix())
 			promoteFrom := services.Environment{}
 			if p.PromoteFrom != nil {
 				promoteFrom = *p.PromoteFrom

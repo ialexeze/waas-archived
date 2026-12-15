@@ -35,7 +35,8 @@ func TestImport(t *testing.T) {
 	}
 	src := vendor + "@" + digest
 	want := []string{
-		"test post_build " + src,
+		"pull " + src + " as " + vendor + ":26.1.2",
+		"test post_build " + vendor + ":26.1.2",
 		"copy " + src + " " + reg + "/api-production:26.1.2",
 		"sign " + reg + "/api-production@" + digest,
 		"commit production: Update api-production to 26.1.2",

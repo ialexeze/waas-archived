@@ -40,6 +40,10 @@ const (
 	fieldPolicy       = "policy"
 )
 
+// planFields are the fields a plan adds to an entry.
+var planFields = []string{fieldDeliveryName, fieldPromotion, fieldGitOps, fieldProposal, fieldAction,
+	fieldCurrent, fieldNext, fieldReason, fieldWaiting, fieldPreflight, fieldPolicy}
+
 // DeliveryName is the service's values key and image name in the plan's
 // environment (Key), "" before planning.
 func (e Entry) DeliveryName() string { return e.Text(fieldDeliveryName) }

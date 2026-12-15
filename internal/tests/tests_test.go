@@ -164,3 +164,80 @@ func TestToolchainFor(t *testing.T) {
 		t.Errorf("check: %v", err)
 	}
 }
+
+// A test with a checkout runs from its clone: its jig, its directory and
+// the image a run test mounts.
+func TestCommandFor_Checkout(t *testing.T) {
+	root, clone := t.TempDir(), t.TempDir()
+	o := Options{Root: root, Checkouts: Checkouts{"policy": clone}}
+	tc := services.Test{Name: "policy", Jig: "test/jig.yaml", Directory: "test", Phase: services.PostBuild,
+		Checkout: &services.Checkout{Repository: "acme/platform", Ref: "main"}}
+	c := CommandFor(tc, o)
+	if c.Args[2] != filepath.Join(clone, "test/jig.yaml") || c.Dir != filepath.Join(clone, "test") {
+		t.Errorf("args %v in %s, want the clone's", c.Args, c.Dir)
+	}
+	run := services.Test{Name: "policy", Run: "x", Image: "alpine", Checkout: tc.Checkout}
+	if got, _ := ToolchainFor(run, o); got.Root != clone {
+		t.Errorf("toolchain root = %s, want the clone", got.Root)
+	}
+	if err := Check(o, []services.Test{tc}); err == nil || !strings.Contains(err.Error(), "jig file test/jig.yaml is not in acme/platform") {
+		t.Errorf("err = %v, want the checkout named", err)
+	}
+}
+
+func TestClone(t *testing.T) {
+	if !command.Succeeds(context.Background(), command.Args("git", "--version")) {
+		t.Skip("git not installed")
+	}
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	dir := t.TempDir()
+	origin, seed := filepath.Join(dir, "origin.git"), filepath.Join(dir, "seed")
+	for _, args := range [][]string{
+		{"git", "init", "-q", "--bare", "-b", "main", origin},
+		{"git", "clone", "-q", origin, seed},
+	} {
+		if r, err := command.Run(context.Background(), command.Command{Args: args, Dir: dir}); err != nil || r.Err() != nil {
+			t.Fatalf("%v: %v %v", args, err, r.Err())
+		}
+	}
+	if err := os.WriteFile(filepath.Join(seed, "jig.yaml"), []byte("name: x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"git", "add", "."},
+		{"git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "seed"},
+		{"git", "push", "-q", "origin", "HEAD:main"},
+	} {
+		if r, err := command.Run(context.Background(), command.Command{Args: args, Dir: seed}); err != nil || r.Err() != nil {
+			t.Fatalf("%v: %v %v", args, err, r.Err())
+		}
+	}
+
+	co := &services.Checkout{Repository: origin, Ref: "main"}
+	all := []services.Test{
+		{Name: "a", Jig: "jig.yaml", Checkout: co},
+		{Name: "b", Run: "true", Checkout: co},
+		{Name: "c", Run: "true"},
+	}
+	checkouts, done, err := Clone(context.Background(), all, Git{Getenv: os.Getenv})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(checkouts) != 2 || checkouts["a"] != checkouts["b"] {
+		t.Errorf("checkouts = %v, want a and b sharing one clone", checkouts)
+	}
+	if _, err := os.Stat(filepath.Join(checkouts["a"], "jig.yaml")); err != nil {
+		t.Errorf("the clone: %v", err)
+	}
+	done()
+	if _, err := os.Stat(checkouts["a"]); !os.IsNotExist(err) {
+		t.Errorf("done left %s", checkouts["a"])
+	}
+
+	needsToken := []services.Test{{Name: "a", Run: "true", Checkout: &services.Checkout{Repository: origin, Ref: "main", TokenEnv: "WAAS_TEST_NO_TOKEN"}}}
+	if _, _, err := Clone(context.Background(), needsToken, Git{Getenv: func(string) string { return "" }}); err == nil ||
+		!strings.Contains(err.Error(), "WAAS_TEST_NO_TOKEN, which is not set") {
+		t.Errorf("err = %v, want the unset variable named", err)
+	}
+}

@@ -10,7 +10,7 @@ The plan is printed as JSON on stdout: its environment, and each service with wh
 |---|---|
 | `deliver` | `true` when the push delivers and something changes |
 | `changes` | how many services change |
-| `matrix` | the services that change, as a JSON list: a job matrix |
+| `matrix` | the services that change, as a JSON list: a job matrix. Each holds its name and what the plan adds (`delivery_name`, `gitops`, `promotion`, `action`, …), never what the services file declares, such as a test's script: a delivery reads that from the plan |
 | `environment` | where the push delivers; empty when nowhere |
 | `trigger` | why it delivers or doesn't: the environment's `deliver_on`, and whether this push meets it |
 | `domain` | the environment's domain |

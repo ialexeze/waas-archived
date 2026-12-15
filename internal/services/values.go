@@ -69,6 +69,7 @@ type Target struct {
 
 var (
 	segmentRE     = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+	envNameRE     = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 	pathRE        = regexp.MustCompile(`^[A-Za-z0-9_./-]+$`)
 	placeholderRE = regexp.MustCompile(`\{[^{}]*\}`)
 	placeholders  = map[string]bool{"{environment}": true, "{name}": true, "{domain}": true}

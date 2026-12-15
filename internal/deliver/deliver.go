@@ -163,6 +163,8 @@ type Builder interface {
 	// Image builds img, and pushes it unless img.Load.
 	Image(ctx context.Context, img build.Image, out io.Writer) error
 	Push(ctx context.Context, img build.Image, out io.Writer) error
+	// Pull pulls ref into the local Docker and tags it as.
+	Pull(ctx context.Context, ref, as string, out io.Writer) error
 }
 
 // Scanner scans an image, as the local Docker holds it, for known
@@ -182,8 +184,9 @@ var _ SBOMer = scan.Trivy{}
 
 // Tester runs the service's tests.
 type Tester interface {
-	// Check checks every path the tests name, before any runs.
-	Check(all []services.Test) error
+	// Check clones the repositories the tests check out and checks every
+	// path the tests name, before any runs.
+	Check(ctx context.Context, all []services.Test) error
 	// Run runs one phase's tests; image is the built image, or "".
 	Run(ctx context.Context, phase []services.Test, p services.Phase, image string) error
 }
@@ -341,7 +344,7 @@ func Run(ctx context.Context, r Request, d Deps) (res Result, err error) {
 		fmt.Fprintln(out, "✅ Preflight: the registry and the GitOps repository take pushes")
 	}
 
-	if err := d.Tests.Check(r.Tests); err != nil {
+	if err := d.Tests.Check(ctx, r.Tests); err != nil {
 		return res, err
 	}
 	if r.Import != nil {

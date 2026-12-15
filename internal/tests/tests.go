@@ -5,7 +5,8 @@
 //
 // A run test runs in an image (build.Toolchain) when it says so, and a
 // pre_build one in the project's toolchain image by default; see
-// services.Test.
+// services.Test. A test with a checkout runs in that repository, cloned
+// once by Clone before any test runs.
 package tests
 
 import (
@@ -36,8 +37,12 @@ func (c Command) String() string { return strings.Join(c.Args, " ") }
 
 // Options say what to run and where.
 type Options struct {
-	// Root is the repository's root: test paths start there.
+	// Root is the repository's root: test paths start there, unless the
+	// test has a checkout.
 	Root string
+	// Checkouts are the cloned repositories, by test name (see Clone): a
+	// test's paths start at its own.
+	Checkouts Checkouts
 	// Phase is the phase to run.
 	Phase services.Phase
 	// Service names the service, for WAAS_SERVICE.
@@ -68,12 +73,21 @@ func (r Result) Failed() bool { return r.Err != nil }
 // Allowed reports whether the test failed but continues on error.
 func (r Result) Allowed() bool { return r.Err != nil && r.Test.ContinueOnError }
 
+// rootFor is where t's paths start: its checkout, or the repository's
+// root.
+func rootFor(t services.Test, o Options) string {
+	if dir, ok := o.Checkouts[t.Name]; ok {
+		return dir
+	}
+	if o.Root == "" {
+		return "."
+	}
+	return o.Root
+}
+
 // CommandFor is what t runs under o.
 func CommandFor(t services.Test, o Options) Command {
-	root := o.Root
-	if root == "" {
-		root = "."
-	}
+	root := rootFor(t, o)
 	c := Command{Dir: filepath.Join(root, t.Directory), Env: []string{
 		"WAAS_TEST=" + t.Name,
 		"WAAS_PHASE=" + string(t.Phase),
@@ -107,7 +121,7 @@ func CommandFor(t services.Test, o Options) Command {
 // Image).
 func ToolchainFor(t services.Test, o Options) (build.Toolchain, error) {
 	project := o.Toolchain
-	project.Root = o.Root
+	project.Root = rootFor(t, o)
 	switch {
 	case t.Run == "":
 		return build.Toolchain{}, nil
@@ -117,35 +131,36 @@ func ToolchainFor(t services.Test, o Options) (build.Toolchain, error) {
 		}
 		return project, nil
 	case t.Image != "":
-		return build.Toolchain{Image: t.Image, Root: o.Root, Home: project.Home}, nil
+		return build.Toolchain{Image: t.Image, Root: project.Root, Home: project.Home}, nil
 	case t.Phase == services.PreBuild:
 		return project, nil
 	}
 	return build.Toolchain{}, nil
 }
 
-// Check finds every path tests name under o.Root, whatever their phase, so a
-// missing post_build file fails before anything is built. The error lists
-// each one missing, and each test in the project's image when the project
-// has none.
+// Check finds every path tests name, under o.Root or a test's checkout,
+// whatever their phase, so a missing post_build file fails before anything
+// is built. The error lists each one missing, and each test in the
+// project's image when the project has none.
 func Check(o Options, tests []services.Test) error {
-	root := o.Root
-	if root == "" {
-		root = "."
-	}
 	var missing []string
 	for _, t := range tests {
+		root := rootFor(t, o)
+		where := "the repository"
+		if t.Checkout != nil {
+			where = t.Checkout.Repository
+		}
 		if _, err := ToolchainFor(t, o); err != nil {
 			missing = append(missing, err.Error())
 		}
 		if t.Directory != "" {
 			if info, err := os.Stat(filepath.Join(root, t.Directory)); err != nil || !info.IsDir() {
-				missing = append(missing, fmt.Sprintf("test %s: directory %s is not in the repository", t.Name, t.Directory))
+				missing = append(missing, fmt.Sprintf("test %s: directory %s is not in %s", t.Name, t.Directory, where))
 			}
 		}
 		if t.Jig != "" {
 			if info, err := os.Stat(filepath.Join(root, t.Jig)); err != nil || info.IsDir() {
-				missing = append(missing, fmt.Sprintf("test %s: jig file %s is not in the repository", t.Name, t.Jig))
+				missing = append(missing, fmt.Sprintf("test %s: jig file %s is not in %s", t.Name, t.Jig, where))
 			}
 		}
 	}
