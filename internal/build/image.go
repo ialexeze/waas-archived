@@ -111,3 +111,11 @@ func (Docker) Image(ctx context.Context, img Image, out io.Writer) error {
 func (Docker) Push(ctx context.Context, img Image, out io.Writer) error {
 	return img.Push(ctx, out)
 }
+
+// Pull pulls ref into the local Docker and tags it as.
+func (Docker) Pull(ctx context.Context, ref, as string, out io.Writer) error {
+	if err := runLogged(ctx, command.Args("docker", "pull", ref), out); err != nil {
+		return err
+	}
+	return runLogged(ctx, command.Args("docker", "tag", ref, as), out)
+}

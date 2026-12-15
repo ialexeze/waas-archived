@@ -219,13 +219,21 @@ func (p *pullRequestSchema) UnmarshalYAML(n *yaml.Node) error {
 }
 
 type testSchema struct {
-	Name            string `yaml:"name"`
-	Run             string `yaml:"run"`
-	Jig             string `yaml:"jig"`
-	Phase           string `yaml:"phase"`
-	Directory       string `yaml:"directory"`
-	Image           string `yaml:"image"`
-	ContinueOnError bool   `yaml:"continue_on_error"`
+	Name            string          `yaml:"name"`
+	Run             string          `yaml:"run"`
+	Jig             string          `yaml:"jig"`
+	Phase           string          `yaml:"phase"`
+	Directory       string          `yaml:"directory"`
+	Image           string          `yaml:"image"`
+	ContinueOnError bool            `yaml:"continue_on_error"`
+	Checkout        *checkoutSchema `yaml:"checkout"`
+}
+
+// checkoutSchema is the repository a test runs in.
+type checkoutSchema struct {
+	Repository string `yaml:"repository"`
+	Ref        string `yaml:"ref"`
+	TokenEnv   string `yaml:"token_env"`
 }
 
 // checkSchema decodes raw strictly against fileSchema: every problem the

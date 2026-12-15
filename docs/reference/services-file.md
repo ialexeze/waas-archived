@@ -165,6 +165,10 @@ tests:
   - { name: lint, run: hadolint Dockerfile, image: hadolint/hadolint, continue_on_error: true }
   - { name: contract, run: dotnet test tests/Contract, phase: post_build, image: project }
   - { name: smoke, jig: test/jig.yaml, phase: post_build }
+  - name: policy
+    jig: policy/jig.yaml
+    phase: post_build
+    checkout: { repository: acme/platform, ref: main, token_env: PLATFORM_TOKEN }
 ```
 
 | Field | Default | What it is |
@@ -175,11 +179,13 @@ tests:
 | `directory` | the root | where the test runs, from the repository's root |
 | `image` | by phase | where a `run` test runs: an image, or `project` for the project's toolchain image. Without it, a `pre_build` test runs in the project's toolchain image and a `post_build` test on the runner, next to the built image. A jig test always runs on the runner |
 | `continue_on_error` | `false` | report a failure without failing the delivery |
+| `checkout` | the service's repository | another repository the test runs in: `repository` (owner/name on the CI's git host, or a git URL), `ref` (a branch or tag, default `main`) and `token_env`, the environment variable holding a token that reads it. It's cloned once before the first test runs, and the test's `run`, `jig` and `directory` are from its root |
 
 - Every path, and every `image: project` on a project without a toolchain, is checked before the first test runs.
 - A failed test fails the delivery, after the phase's other tests have run.
 - A service's tests are laid over its repository's by `name`: one named like a repository test replaces it.
-- Each test gets `WAAS_TEST`, `WAAS_PHASE`, `WAAS_SERVICE` and, after the build, `WAAS_IMAGE`.
+- Each test gets `WAAS_TEST`, `WAAS_PHASE`, `WAAS_SERVICE` and, after the build, `WAAS_IMAGE`: the built image, or an imported one as its Dockerfile names it (`name:tag`), pulled by its digest and tagged so.
+- A checkout's token is read from `token_env` when the tests run, and must be set then; the file only names the variable.
 - A promoted image is not tested again.
 
 ## Where the image is written
@@ -279,7 +285,7 @@ FROM quay.io/keycloak/keycloak:${VERSION}
 
 - **The Dockerfile is one `FROM`,** with only comments and `ARG`s before it, and no stage name. Anything more is a build, and the plan stops on it. That's a file Dependabot and Renovate keep current.
 - **Its tag is what the GitOps repository is given.** A digest, when the `FROM` pins one (`:26.1.2@sha256:…`), is what's delivered; else the tag's digest is looked up once, and everything after uses it.
-- **Delivering it:** its `post_build` tests run on the image, and the policy's `image_scan` scans it, both before anything is copied, so a failure copies nothing. Then it's copied to `<registry>/<name>-<domain>:<tag>`, signed with its SBOM attested, and written. The outcome is `imported`.
+- **Delivering it:** its `post_build` tests run on the image, pulled by digest and tagged as the `FROM` names it, and the policy's `image_scan` scans it, both before anything is copied, so a failure copies nothing. Then it's copied to `<registry>/<name>-<domain>:<tag>`, signed with its SBOM attested, and written. The outcome is `imported`.
 - **Promotion compares tags:** when the environment before already runs the same tag, its copy is promoted; else the image is imported again.
 - **`verify`** checks the image's own signature first, with the verifiers signing uses: `verify: { key: <cosign key reference> }`, or `verify: { keyless: { identity: <regular expression>, issuer: <OIDC issuer> } }`. Without it, WaaS takes the image as checked already, by whoever chose it.
 - **Not with an import:** `project`, `build.target`, `build.context`, `build.secrets` and `build.paths`, and `pre_build` tests: nothing is built.

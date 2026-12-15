@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"strconv"
 
 	"github.com/spf13/cobra"
@@ -172,9 +173,12 @@ func run(cmd *cobra.Command, c ci.Context, f *flags, l config.Layers) (dl.Result
 	r := &f.r
 
 	trivy := scan.Trivy{CacheDir: env.Get(env.TrivyCache, "")}
+	testHost, testUser := ci.GitDefaults(c, "", "")
+	tr := &runner{root: ".", service: r.Service, toolchain: r.Project.Toolchain(), c: c, out: out,
+		git: tests.Git{Host: testHost, User: testUser, Getenv: os.Getenv}}
+	defer tr.close()
 	d := dl.Deps{Registry: registry.Remote{Insecure: f.insecure}, Builder: build.Docker{}, Out: out,
-		Tests:   runner{root: ".", service: r.Service, toolchain: r.Project.Toolchain(), c: c, out: out},
-		Scanner: trivy}
+		Tests: tr, Scanner: trivy}
 	if sg := p.Signing; sg != nil {
 		keyless := sg.Keyless != nil && sg.Keyless.Enabled
 		var identity, issuer string
@@ -216,21 +220,39 @@ func run(cmd *cobra.Command, c ci.Context, f *flags, l config.Layers) (dl.Result
 	return res, s, err
 }
 
-// runner runs the tests, reporting to the CI.
+// runner runs the tests, reporting to the CI; the repositories they check
+// out are cloned by Check and removed by close.
 type runner struct {
 	root, service string
 	toolchain     build.Toolchain
 	c             ci.Context
 	out           io.Writer
+	git           tests.Git
+	checkouts     tests.Checkouts
+	done          func()
 }
 
-var _ dl.Tester = runner{}
+var (
+	_ dl.Tester  = (*runner)(nil)
+	_ dl.Builder = build.Docker{}
+)
 
-func (t runner) Check(all []services.Test) error {
-	return tests.Check(tests.Options{Root: t.root, Toolchain: t.toolchain}, all)
+func (t *runner) Check(ctx context.Context, all []services.Test) error {
+	checkouts, done, err := tests.Clone(ctx, all, t.git)
+	if err != nil {
+		return err
+	}
+	t.checkouts, t.done = checkouts, done
+	return tests.Check(tests.Options{Root: t.root, Checkouts: t.checkouts, Toolchain: t.toolchain}, all)
 }
 
-func (t runner) Run(ctx context.Context, ts []services.Test, p services.Phase, image string) error {
-	return runTests(ctx, t.c, ts, tests.Options{Root: t.root, Phase: p, Service: t.service, Image: image,
-		Toolchain: t.toolchain, Jig: "jig", Out: t.out})
+func (t *runner) Run(ctx context.Context, ts []services.Test, p services.Phase, image string) error {
+	return runTests(ctx, t.c, ts, tests.Options{Root: t.root, Checkouts: t.checkouts, Phase: p, Service: t.service,
+		Image: image, Toolchain: t.toolchain, Jig: "jig", Out: t.out})
+}
+
+func (t *runner) close() {
+	if t.done != nil {
+		t.done()
+	}
 }

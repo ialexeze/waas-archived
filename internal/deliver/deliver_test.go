@@ -130,10 +130,14 @@ func (b builder) Push(_ context.Context, img build.Image, _ io.Writer) error {
 	b.f.add("push-image " + img.Ref)
 	return nil
 }
+func (b builder) Pull(_ context.Context, ref, as string, _ io.Writer) error {
+	b.f.add("pull " + ref + " as " + as)
+	return nil
+}
 
 type tester struct{ f *fakes }
 
-func (t tester) Check([]services.Test) error { return nil }
+func (t tester) Check(context.Context, []services.Test) error { return nil }
 func (t tester) Run(_ context.Context, ts []services.Test, p services.Phase, image string) error {
 	t.f.add("test " + string(p) + " " + image)
 	return t.f.testErr

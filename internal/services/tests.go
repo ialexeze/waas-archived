@@ -13,7 +13,9 @@ import (
 //
 //	"tests": [
 //	  { "name": "unit", "run": "go test ./..." },
-//	  { "name": "smoke", "jig": "test/jig.yaml", "phase": "post_build", "continue_on_error": true }
+//	  { "name": "smoke", "jig": "test/jig.yaml", "phase": "post_build", "continue_on_error": true },
+//	  { "name": "policy", "jig": "policy/jig.yaml", "phase": "post_build",
+//	    "checkout": { "repository": "acme/platform", "ref": "main", "token_env": "PLATFORM_TOKEN" } }
 //	]
 //
 // A test runs a shell command (run) or a jig file (jig), never both. phase
@@ -27,6 +29,10 @@ import (
 // the built image; so does a project without a toolchain's. A jig test
 // always runs on the runner. continue_on_error reports a failure without failing the delivery.
 //
+// checkout runs the test in another repository: it is cloned before the
+// first test runs, and the test's run, jig and directory are from its root
+// instead of the service's.
+//
 // A service's tests are laid over its repository's by name: a service test
 // named like a repository test replaces it, and the rest are kept.
 type Test struct {
@@ -37,7 +43,23 @@ type Test struct {
 	Directory       string `json:"directory,omitempty"`
 	Image           string `json:"image,omitempty"`
 	ContinueOnError bool   `json:"continue_on_error,omitempty"`
+	// Checkout is the repository the test runs in; nil, the service's.
+	Checkout *Checkout `json:"checkout,omitempty"`
 }
+
+// Checkout is a repository a test runs in: repository, as owner/name on the
+// CI's git host or a git URL, cloned at ref (a branch or a tag; default
+// main) with the token in the environment variable token_env, when the
+// repository needs one. The token is read when the test runs, never from
+// the file.
+type Checkout struct {
+	Repository string `json:"repository"`
+	Ref        string `json:"ref"`
+	TokenEnv   string `json:"token_env,omitempty"`
+}
+
+// DefaultCheckoutRef is a checkout's ref when it names none.
+const DefaultCheckoutRef = "main"
 
 // Phase is when a test runs.
 type Phase string
@@ -126,6 +148,9 @@ func parseTest(o object) (Test, bool) {
 	} else if !slices.Contains(Phases, t.Phase) {
 		bad("phase %q: use %s or %s", t.Phase, PreBuild, PostBuild)
 	}
+	if o.Has("checkout") {
+		t.Checkout = parseCheckout(o)
+	}
 	for key, p := range map[string]string{"jig": t.Jig, "directory": t.Directory} {
 		if p == "" {
 			continue
@@ -135,6 +160,26 @@ func parseTest(o object) (Test, bool) {
 		}
 	}
 	return t, problems == 0
+}
+
+// parseCheckout reads a test's checkout, its ref defaulted; problems go to
+// o.add.
+func parseCheckout(o object) *Checkout {
+	c, ok := o.Object("checkout", "an object of repository, ref and token_env")
+	if !ok {
+		return nil
+	}
+	out := &Checkout{Repository: c.Text("repository"), Ref: c.Text("ref"), TokenEnv: c.Text("token_env")}
+	if out.Repository == "" {
+		c.add("%s needs its repository: owner/name, or a git URL", c.At)
+	}
+	if out.Ref == "" {
+		out.Ref = DefaultCheckoutRef
+	}
+	if out.TokenEnv != "" && !envNameRE.MatchString(out.TokenEnv) {
+		c.add("%s: %q is not an environment variable's name", c.path("token_env"), out.TokenEnv)
+	}
+	return out
 }
 
 // checkRepoPath checks a path in the service's repository: relative and

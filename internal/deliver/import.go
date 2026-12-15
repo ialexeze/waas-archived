@@ -50,7 +50,9 @@ func VerifierOf(v *services.Verify) sign.Verifier {
 // importImage delivers r.Import's image as it is: by digest, its signature
 // checked when asked, its post_build tests and the policy's scan run on it,
 // then copied to img, signed and written. A failure before the copy copies
-// nothing.
+// nothing. The tests get the image as the Dockerfile names it, name:tag,
+// pulled by digest and tagged so in the local Docker: what a test gives a
+// chart is a repository and a tag, and the tag is the digest's.
 func importImage(ctx context.Context, r Request, d Deps, file string, doc *gitops.Doc, p gitops.Paths, img gitops.Image, res Result, out io.Writer) (Result, error) {
 	g := r.Import.Given
 	digest := g.Digest
@@ -71,7 +73,14 @@ func importImage(ctx context.Context, r Request, d Deps, file string, doc *gitop
 		fmt.Fprintln(out, "✅ Verified", src)
 	}
 	if post := tests.Of(r.Tests, services.PostBuild); len(post) > 0 {
-		if err := d.Tests.Run(ctx, post, services.PostBuild, src); err != nil {
+		under := src
+		if g.Tag != "" {
+			under = g.Name + ":" + g.Tag
+			if err := d.Builder.Pull(ctx, src, under, out); err != nil {
+				return res, fmt.Errorf("%s not imported: pulling it for its tests: %w", src, err)
+			}
+		}
+		if err := d.Tests.Run(ctx, post, services.PostBuild, under); err != nil {
 			return res, fmt.Errorf("%s not imported: %w", src, err)
 		}
 	}

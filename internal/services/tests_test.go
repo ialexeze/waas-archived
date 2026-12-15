@@ -8,19 +8,22 @@ import (
 
 func TestParse_TestsProblems(t *testing.T) {
 	for name, tc := range map[string]struct{ tests, want string }{
-		"not a list":      {`{}`, "expected a list, got an object"},
-		"not an object":   {`["go test"]`, "expected an object, got text"},
-		"no name":         {`[{"run": "x"}]`, "tests[0]: missing its name"},
-		"bad name":        {`[{"name": "a b", "run": "x"}]`, `name "a b"`},
-		"nothing to run":  {`[{"name": "a"}]`, "set run (a command) or jig (a jig file)"},
-		"run and jig":     {`[{"name": "a", "run": "x", "jig": "j.yaml"}]`, "set run or jig, not both"},
-		"phase":           {`[{"name": "a", "run": "x", "phase": "post_deliver"}]`, `phase "post_deliver": use pre_build or post_build`},
-		"flag":            {`[{"name": "a", "run": "x", "continue_on_error": "yes"}]`, "continue_on_error must be true or false"},
-		"unknown field":   {`[{"name": "a", "run": "x", "continueOnError": true}]`, `unknown field "continueOnError"`},
-		"jig outside":     {`[{"name": "a", "jig": "../j.yaml"}]`, "jig:"},
-		"absolute dir":    {`[{"name": "a", "run": "x", "directory": "/src"}]`, "directory:"},
-		"jig in an image": {`[{"name": "a", "jig": "j.yaml", "image": "project"}]`, "image is for run"},
-		"same name":       {`[{"name": "a", "run": "x"}, {"name": "a", "run": "y"}]`, `another test is named "a"`},
+		"not a list":       {`{}`, "expected a list, got an object"},
+		"not an object":    {`["go test"]`, "expected an object, got text"},
+		"no name":          {`[{"run": "x"}]`, "tests[0]: missing its name"},
+		"bad name":         {`[{"name": "a b", "run": "x"}]`, `name "a b"`},
+		"nothing to run":   {`[{"name": "a"}]`, "set run (a command) or jig (a jig file)"},
+		"run and jig":      {`[{"name": "a", "run": "x", "jig": "j.yaml"}]`, "set run or jig, not both"},
+		"phase":            {`[{"name": "a", "run": "x", "phase": "post_deliver"}]`, `phase "post_deliver": use pre_build or post_build`},
+		"flag":             {`[{"name": "a", "run": "x", "continue_on_error": "yes"}]`, "continue_on_error must be true or false"},
+		"unknown field":    {`[{"name": "a", "run": "x", "continueOnError": true}]`, `unknown field "continueOnError"`},
+		"jig outside":      {`[{"name": "a", "jig": "../j.yaml"}]`, "jig:"},
+		"absolute dir":     {`[{"name": "a", "run": "x", "directory": "/src"}]`, "directory:"},
+		"jig in an image":  {`[{"name": "a", "jig": "j.yaml", "image": "project"}]`, "image is for run"},
+		"same name":        {`[{"name": "a", "run": "x"}, {"name": "a", "run": "y"}]`, `another test is named "a"`},
+		"checkout no repo": {`[{"name": "a", "run": "x", "checkout": {"ref": "main"}}]`, "checkout needs its repository"},
+		"checkout token":   {`[{"name": "a", "run": "x", "checkout": {"repository": "o/r", "token_env": "A-B"}}]`, `"A-B" is not an environment variable's name`},
+		"checkout field":   {`[{"name": "a", "run": "x", "checkout": {"repository": "o/r", "token": "T"}}]`, `unknown field "token"`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			for _, doc := range []string{
@@ -94,5 +97,17 @@ func TestParseTests(t *testing.T) {
 	}
 	if _, err := ParseTests(`[`); err == nil || !strings.Contains(err.Error(), "not JSON") {
 		t.Errorf("not JSON: %v", err)
+	}
+}
+
+func TestParseTests_Checkout(t *testing.T) {
+	got, err := ParseTests(`[{"name": "policy", "jig": "test/jig.yaml", "phase": "post_build",
+		"checkout": {"repository": "acme/platform", "token_env": "PLATFORM_TOKEN"}}]`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := &Checkout{Repository: "acme/platform", Ref: DefaultCheckoutRef, TokenEnv: "PLATFORM_TOKEN"}
+	if len(got) != 1 || !reflect.DeepEqual(got[0].Checkout, want) {
+		t.Errorf("got %+v, want checkout %+v", got, want)
 	}
 }
