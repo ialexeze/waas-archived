@@ -64,11 +64,11 @@ The recorded delivery's link goes in the run's summary and its notice: `service_
 
 ## GitHub workflow inputs
 
-The inputs of [`.github/workflows/delivery.yml`](../../.github/workflows/delivery.yml). Its secrets come with `secrets: inherit`: those above, and `REGISTRY_PASSWORD`. What WaaS does is [`waas.yaml`](waas-file.md)'s: the repository's and the GitOps repository's. `set` gives a setting over the files, for a workflow many repositories share.
+The inputs of [`.github/workflows/delivery.yml`](../../.github/workflows/delivery.yml). Its secrets come with `secrets: inherit`: those above, and `REGISTRY_PASSWORD`. What waas does is [`waas.yaml`](waas-file.md)'s: the repository's and the GitOps repository's. `set` gives a setting over the files, for a workflow many repositories share.
 
 | Input | Default | What it is |
 |---|---|---|
-| `file` | the repository's, at its root | WaaS's settings: a `waas.yaml`, or a directory holding one |
+| `file` | the repository's, at its root | waas's settings: a `waas.yaml`, or a directory holding one |
 | `set` | none | settings over `waas.yaml`'s, one `path=value` a line, as `--set` takes them: `gitops.repo=acme/gitops` |
 | `registry` | none | the registry host docker signs in to, as `registry_username` (the actor) with `REGISTRY_PASSWORD`, else the job's token |
 | `offline` | `false` | plan from the services file alone, every service delivering |
@@ -79,7 +79,7 @@ The workflow runs `plan`, a `deliver` job per service that changes (each in the 
 
 ## GitLab variables
 
-The variables of [`templates/gitlab/delivery.yml`](../../templates/gitlab/delivery.yml) and [`templates/gitlab/deliver.yml`](../../templates/gitlab/deliver.yml). They are how the jobs run; what WaaS does is [`waas.yaml`](waas-file.md)'s, at the project's root (`gitops.repo`, `services.from`) and the GitOps repository's. Set them under `variables:` in `.gitlab-ci.yml`, or as the project's CI/CD variables; the secrets above are CI/CD variables, masked. On GitLab, the GitOps host is `$CI_SERVER_HOST` and its user `oauth2`, unless `waas.yaml` says otherwise.
+The variables of [`templates/gitlab/delivery.yml`](../../templates/gitlab/delivery.yml) and [`templates/gitlab/deliver.yml`](../../templates/gitlab/deliver.yml). They are how the jobs run; what waas does is [`waas.yaml`](waas-file.md)'s, at the project's root (`gitops.repo`, `services.from`) and the GitOps repository's. Set them under `variables:` in `.gitlab-ci.yml`, or as the project's CI/CD variables; the secrets above are CI/CD variables, masked. On GitLab, the GitOps host is `$CI_SERVER_HOST` and its user `oauth2`, unless `waas.yaml` says otherwise.
 
 | Variable | Default | What it is |
 |---|---|---|

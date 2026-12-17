@@ -1,4 +1,4 @@
-// Package command is the one way WaaS runs a process (git, docker, cosign,
+// Package command is the one way waas runs a process (git, docker, cosign,
 // a service's test): a Command says what to run and how, Run runs it, and
 // the Result holds what came back. A non-zero exit is data
 // (Result.ExitCode), not an error; Run's error means the command could not

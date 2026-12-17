@@ -5,7 +5,7 @@ import (
 	"slices"
 )
 
-// object is an object of the services file whose keys WaaS reads itself.
+// object is an object of the services file whose keys waas reads itself.
 // Each accessor gives a key's value as its type: unset or null, the zero
 // value; of another type, the zero value with the problem reported through
 // add, naming the key at At.key.
@@ -64,7 +64,7 @@ func (o object) path(key string) string {
 	return o.At + "." + key
 }
 
-// Map is the object as written, for what WaaS passes on without reading
+// Map is the object as written, for what waas passes on without reading
 // (a team's extra).
 func (o object) Map() map[string]any { return o.m }
 

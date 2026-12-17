@@ -11,7 +11,7 @@ import (
 	"github.com/rollwright/waas/internal/source"
 )
 
-// tagRE finds the commit in a WaaS tag, build-<run>-sha-<commit>.
+// tagRE finds the commit in a waas tag, build-<run>-sha-<commit>.
 var tagRE = regexp.MustCompile(`-sha-([0-9a-f]{7,40})$`)
 
 // Decision is whether to promote, and why.
@@ -23,7 +23,7 @@ type Decision struct {
 	Tag        string `json:"tag"`
 }
 
-// Commit is the commit a WaaS tag, build-<run>-sha-<commit>, names; "" for
+// Commit is the commit a waas tag, build-<run>-sha-<commit>, names; "" for
 // any other tag.
 func Commit(tag string) string {
 	if m := tagRE.FindStringSubmatch(tag); m != nil {

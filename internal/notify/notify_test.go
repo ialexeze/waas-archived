@@ -21,9 +21,9 @@ func plain(url, text string) string { return text + " (" + url + ")" }
 func TestText(t *testing.T) {
 	m := Message{Title: Title("workload"), Status: Success, Service: "shop", Environment: "staging", Actor: "dev",
 		Services: []Line{{Text: "api-staging: built x:1", Links: []dashboard.Link{{Label: "Argo CD live deployment", URL: "https://argo/a"},
-			{Label: "WaaS deliveries", URL: "https://waas/a"}}}, {Text: "web-staging: unchanged"}}}
+			{Label: "waas deliveries", URL: "https://waas/a"}}}, {Text: "web-staging: unchanged"}}}
 	want := "Delivery Notification\n\nService: shop\nEnvironment: staging\nStatus: ✅ Delivery succeeded\n" +
-		"• api-staging: built x:1 · Argo CD live deployment (https://argo/a) · WaaS deliveries (https://waas/a)\n" +
+		"• api-staging: built x:1 · Argo CD live deployment (https://argo/a) · waas deliveries (https://waas/a)\n" +
 		"• web-staging: unchanged\n\nTriggered by: @dev"
 	if got := m.Text(plain); got != want {
 		t.Fatalf("got\n%s\nwant\n%s", got, want)
@@ -94,7 +94,7 @@ func TestSlackRefusedKeepsWebhookOut(t *testing.T) {
 }
 
 func TestOverall(t *testing.T) {
-	link := dashboard.Link{Label: "WaaS deliveries", URL: "https://waas/a"}
+	link := dashboard.Link{Label: "waas deliveries", URL: "https://waas/a"}
 	built := Result{Service: "api-staging", Environment: "staging", Outcome: "built", Status: Success, Image: "r/api:1", Links: []dashboard.Link{link}}
 	same := Result{Service: "web-staging", Environment: "staging", Outcome: "unchanged", Status: Success}
 	failed := Result{Service: "job-staging", Environment: "staging", Outcome: "build-needed", Status: Failure}

@@ -5,7 +5,7 @@
       "A repository is looked up here by its name (\"repository\"); its calling workflow needs no services file of its own",
       "One entry for a repository delivers as a polyrepo under the entry's \"name\"; several deliver as a monorepo",
       "\"name\" is what a service delivers as (the <name>-<domain> values key and image)",
-      "requires and notes are optional, for the people reading this file: WaaS doesn't act on them. requires lists the platform services an entry needs; their wiring is in the GitOps values and ExternalSecrets",
+      "requires and notes are optional, for the people reading this file: waas doesn't act on them. requires lists the platform services an entry needs; their wiring is in the GitOps values and ExternalSecrets",
       "\"repositories\" holds a repository's defaults, merged under each of its entries; an entry's own fields win, and \"project\" merges key by key",
       "Build options per entry or repository: project {type, version, image, name (the Nx project, defaults to name), run (instead of the type's commands)}, build {dockerfile, target, context, args, secrets}, environments, promote (false, or {from, service})"
     ],

@@ -59,7 +59,7 @@ func (s scanner) Scan(_ context.Context, image string, o scan.Options) ([]policy
 }
 
 // The image is loaded, scanned, and pushed only when nothing denies; the
-// ignore file is the GitOps repository's, else an empty one of WaaS's own.
+// ignore file is the GitOps repository's, else an empty one of waas's own.
 func TestRun_Scan(t *testing.T) {
 	vuln := []policy.Vulnerability{{ID: "CVE-2026-1", Package: "openssl", Installed: "3.0.1", Fixed: "3.0.2", Severity: "CRITICAL"}}
 	image := reg + "/api-production:" + tag

@@ -16,7 +16,7 @@ repositories:
     branches:
       develop: staging
       main: production
-    # Its chart takes image.repository and image.tag; WaaS writes both. shop-web keeps the default, the tag alone.
+    # Its chart takes image.repository and image.tag; waas writes both. shop-web keeps the default, the tag alone.
     values:
       image:
         repository: image.repository

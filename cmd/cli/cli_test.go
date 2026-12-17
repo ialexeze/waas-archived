@@ -48,7 +48,7 @@ func TestPlain(t *testing.T) {
 	}
 }
 
-// TestTemplatesParse reads every action, workflow and template WaaS ships as
+// TestTemplatesParse reads every action, workflow and template waas ships as
 // YAML: a file that doesn't parse fails every job that uses it, and only at
 // run time.
 func TestTemplatesParse(t *testing.T) {

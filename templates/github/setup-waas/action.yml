@@ -1,4 +1,4 @@
-name: 'Set up the WaaS CLI'
+name: 'Set up the waas CLI'
 description: >-
   Puts the waas CLI on PATH, the one that goes with this action: used at a release (@v1.2.3), that release's
   binary for the runner, its checksums' signature verified as made by the repository's release workflow and the

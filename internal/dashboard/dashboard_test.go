@@ -18,14 +18,14 @@ func TestLive(t *testing.T) {
 			t.Errorf("%q, %q: a link", c[0], c[1])
 		}
 	}
-	if l := Deliveries("WaaS", "https://w", "api", "staging"); l.Label != "WaaS deliveries" || l.Text != "api in staging" {
+	if l := Deliveries("waas", "https://w", "api", "staging"); l.Label != "waas deliveries" || l.Text != "api in staging" {
 		t.Errorf("%+v", l)
 	}
 }
 
 // A link that isn't an address, as a masked URL is, is left out, and said.
 func TestUsable(t *testing.T) {
-	good := Link{Label: "WaaS deliveries", URL: "https://waas.acme.com/?service=a"}
+	good := Link{Label: "waas deliveries", URL: "https://waas.acme.com/?service=a"}
 	masked := Link{Label: "Argo CD live deployment", URL: "***/?environment=staging"}
 	got, err := Usable([]Link{good, masked})
 	if len(got) != 1 || got[0] != good || err == nil || !strings.Contains(err.Error(), "the Argo CD live deployment link was left out") {

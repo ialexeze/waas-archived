@@ -175,7 +175,7 @@ func parseServices(root object) Entries {
 	return out
 }
 
-// checkEntry checks the fields WaaS reads on an entry.
+// checkEntry checks the fields waas reads on an entry.
 func checkEntry(o object) {
 	if o.Text("name") == "" {
 		o.add("%s is missing its name", o.At)

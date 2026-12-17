@@ -9,7 +9,7 @@ import (
 
 // SettingsFlags are -f and --set, where every command's settings come from.
 func SettingsFlags(fs *pflag.FlagSet) {
-	fs.StringP("file", "f", "", "WaaS's settings, waas.yaml, or a directory holding one (default: the working directory's, when there is one)")
+	fs.StringP("file", "f", "", "waas's settings, waas.yaml, or a directory holding one (default: the working directory's, when there is one)")
 	fs.StringArray("set", nil, "a setting over waas.yaml's, path=value: the field's dotted path, and a YAML value, such as deliver.signing.key=gcpkms://… or gitlab.include=[a, b]; repeat for more, the last winning")
 }
 

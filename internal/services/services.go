@@ -11,7 +11,7 @@
 // The file is read strictly: a field it doesn't declare is refused. A
 // team's own fields go under "extra", on an entry, a repository or the
 // metadata; an entry's is carried into the plan as written, over its
-// repository's key by key, and WaaS never reads it.
+// repository's key by key, and waas never reads it.
 //
 // The same file in YAML (.yaml or .yml):
 //

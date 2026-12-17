@@ -17,7 +17,7 @@ import (
 	"github.com/google/go-containerregistry/pkg/v1/remote/transport"
 )
 
-// Registry is what WaaS asks of a registry.
+// Registry is what waas asks of a registry.
 type Registry interface {
 	// Digest is the digest (sha256:…) of ref, registry/name:tag.
 	Digest(ctx context.Context, ref string) (string, error)

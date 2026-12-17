@@ -56,8 +56,8 @@ services:
 // jigTest is web's test in a cluster, with jig installed.
 const jigTest = "      - { name: cluster, jig: test/jig.yaml, phase: post_build }\n"
 
-// jigFile runs the image WaaS built in jig's cluster: -s loads it, and the
-// check runs it by the name WaaS gives it.
+// jigFile runs the image waas built in jig's cluster: -s loads it, and the
+// check runs it by the name waas gives it.
 const jigFile = `name: web
 checks:
   - name: the image runs in the cluster

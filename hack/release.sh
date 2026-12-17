@@ -1,7 +1,7 @@
 #!/bin/sh
-# Makes a release of WaaS: make release VERSION=v1.2.3.
+# Makes a release of waas: make release VERSION=v1.2.3.
 #
-# Main refers to WaaS's own workflows, actions and files at @main. A release
+# Main refers to waas's own workflows, actions and files at @main. A release
 # refers to itself: this writes a commit, off main, in which every
 # "rollwright/waas/...@main" is "@<version>", every raw URL of main is of
 # <version>, and the GitLab template installs <version>, then tags it and

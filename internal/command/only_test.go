@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// TestOnlyHere keeps processes to this package: no other Go file in WaaS
+// TestOnlyHere keeps processes to this package: no other Go file in waas
 // imports os/exec.
 func TestOnlyHere(t *testing.T) {
 	root, err := filepath.Abs("../..")

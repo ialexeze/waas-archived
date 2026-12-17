@@ -8,7 +8,7 @@ import (
 )
 
 // Entry is one service as the file declares it: a map, so that it reaches
-// the plan as written, "extra" included. What WaaS reads and writes itself
+// the plan as written, "extra" included. What waas reads and writes itself
 // goes through the methods here.
 type Entry map[string]any
 type Entries []Entry

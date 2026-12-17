@@ -44,7 +44,7 @@ type ImageFields struct {
 	Digest     string `json:"digest,omitempty"`
 }
 
-// DefaultValues is where WaaS writes when nothing says otherwise: the tag
+// DefaultValues is where waas writes when nothing says otherwise: the tag
 // alone, at services.<name>-<domain>.tag, in the one file under
 // environment/<environment> that holds the service.
 var DefaultValues = Values{

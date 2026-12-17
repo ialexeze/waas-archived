@@ -1,4 +1,4 @@
-name: 'WaaS Deliver'
+name: 'waas Deliver'
 description: >-
   Runs waas deliver for one service of the plan (the artifact waas-plan): its tests, its build in the project's
   toolchain image, the push and signature, and the GitOps write, or the promotion of the image the environment
@@ -10,7 +10,7 @@ inputs:
     description: "The service's name in the plan"
     required: true
   file:
-    description: "WaaS's settings, waas.yaml, or a directory holding one. Empty: the repository's, at its root, when there is one"
+    description: "waas's settings, waas.yaml, or a directory holding one. Empty: the repository's, at its root, when there is one"
     required: false
     default: ''
   set:
@@ -36,7 +36,7 @@ runs:
     - name: Checkout Repository
       uses: actions/checkout@v5
 
-    - name: Set up the WaaS CLI
+    - name: Set up the waas CLI
       uses: rollwright/waas/templates/github/setup-waas@main
 
     - name: Get the plan

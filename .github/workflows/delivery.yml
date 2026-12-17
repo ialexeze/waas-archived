@@ -1,4 +1,4 @@
-name: WaaS
+name: waas
 
 # One way to call waas from GitHub Actions: plan, a delivery per service that
 # changes, then one notice. Every decision is the CLI's; this file only wires
@@ -9,7 +9,7 @@ on:
   workflow_call:
     inputs:
       file:
-        description: "WaaS's settings, waas.yaml, or a directory holding one. Empty: the repository's, at its root, when there is one"
+        description: "waas's settings, waas.yaml, or a directory holding one. Empty: the repository's, at its root, when there is one"
         required: false
         type: string
         default: ''

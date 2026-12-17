@@ -10,7 +10,7 @@ import (
 	"github.com/rollwright/waas/internal/env"
 )
 
-// Settings are where deliveries are recorded and how WaaS signs in there.
+// Settings are where deliveries are recorded and how waas signs in there.
 type Settings struct {
 	// URL is the endpoint each delivery is posted to, Name its name; ""
 	// records nothing.

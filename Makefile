@@ -60,7 +60,7 @@ vuln:
 	$(GOVULNCHECK) ./cmd/waas/...
 
 # release tags VERSION (vX.Y.Z) on a commit off main whose references to
-# WaaS's own workflows, actions and files pin VERSION; pushing the tag
+# waas's own workflows, actions and files pin VERSION; pushing the tag
 # releases it. See hack/release.sh.
 release:
 	@sh hack/release.sh "$(VERSION)"

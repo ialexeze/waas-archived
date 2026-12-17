@@ -39,7 +39,7 @@ A field this page doesn't list is refused, so a misspelt one never goes unnotice
 | `environments` | staging on `dev`, production on `main` | where services deliver, in promotion order ([Environments](#environments)) |
 | `default_environments` | every environment | where an entry without `environments` delivers |
 | `deliver_on` | `merged` | which pushes deliver, for every environment that doesn't say ([Which pushes deliver](#which-pushes-deliver)) |
-| `description`, `notes`, `maintainer`, `requires` | | for the people who read the file; WaaS doesn't act on them |
+| `description`, `notes`, `maintainer`, `requires` | | for the people who read the file; waas doesn't act on them |
 | `extra` | | your own fields ([Your own fields](#your-own-fields)) |
 
 ## Environments
@@ -114,7 +114,7 @@ A repository's defaults take the same fields as an entry, `name` and `repository
 
 ## Your own fields
 
-`extra` is an object of whatever a team wants to keep with a service: WaaS never reads it, and doesn't check what is in it.
+`extra` is an object of whatever a team wants to keep with a service: waas never reads it, and doesn't check what is in it.
 
 ```yaml
 repositories:
@@ -287,7 +287,7 @@ FROM quay.io/keycloak/keycloak:${VERSION}
 - **Its tag is what the GitOps repository is given.** A digest, when the `FROM` pins one (`:26.1.2@sha256:…`), is what's delivered; else the tag's digest is looked up once, and everything after uses it.
 - **Delivering it:** its `post_build` tests run on the image, pulled by digest and tagged as the `FROM` names it, and the policy's `image_scan` scans it, both before anything is copied, so a failure copies nothing. Then it's copied to `<registry>/<name>-<domain>:<tag>`, signed with its SBOM attested, and written. The outcome is `imported`.
 - **Promotion compares tags:** when the environment before already runs the same tag, its copy is promoted; else the image is imported again.
-- **`verify`** checks the image's own signature first, with the verifiers signing uses: `verify: { key: <cosign key reference> }`, or `verify: { keyless: { identity: <regular expression>, issuer: <OIDC issuer> } }`. Without it, WaaS takes the image as checked already, by whoever chose it.
+- **`verify`** checks the image's own signature first, with the verifiers signing uses: `verify: { key: <cosign key reference> }`, or `verify: { keyless: { identity: <regular expression>, issuer: <OIDC issuer> } }`. Without it, waas takes the image as checked already, by whoever chose it.
 - **Not with an import:** `project`, `build.target`, `build.context`, `build.secrets` and `build.paths`, and `pre_build` tests: nothing is built.
 
 [`examples/images`](../../examples/images/) is a repository of imported images.
@@ -326,10 +326,10 @@ repositories:
   shop: { build: { paths: ["!**/*.md"] } }
 ```
 
-- **Unchanged while its paths are:** the delivery reads the image the values hold. When it's a WaaS build in this registry (`build-<run>-sha-<commit>`) and none of the paths differ between that commit and the one delivered, it's kept: the outcome is `unchanged`, and nothing is built or written. Else it builds, as it would without `build.paths`; a comparison that fails builds too.
+- **Unchanged while its paths are:** the delivery reads the image the values hold. When it's a waas build in this registry (`build-<run>-sha-<commit>`) and none of the paths differ between that commit and the one delivered, it's kept: the outcome is `unchanged`, and nothing is built or written. Else it builds, as it would without `build.paths`; a comparison that fails builds too.
 - **Promotion compares them too:** the environment after promotes the image while none of its paths differ, rather than while no file of the whole repository does ([Promotion](#promotion)).
 - **Only the paths count:** a change to the service's entry in this file, such as its `build.args`, rebuilds it only with a change to one of its paths. To rebuild an image whose files haven't changed, for the security fixes of its base image, change one of them: a date in a comment, or an `ARG` that changes the build.
-- Commits are compared as `deliver.compare` says ([waas.yaml](waas-file.md)). GitHub's comparison lists at most 300 files: when that many differ and none of them is one of the paths, WaaS can't tell, and builds.
+- Commits are compared as `deliver.compare` says ([waas.yaml](waas-file.md)). GitHub's comparison lists at most 300 files: when that many differ and none of them is one of the paths, waas can't tell, and builds.
 - **Not with an import,** which is delivered once per version of its tag, nor with `write: false`, which writes no image to compare with.
 
 ## Promotion
@@ -349,7 +349,7 @@ promote: { from: staging, service: api-v2 } # from a service of another name the
 
 ## Signing
 
-How images are signed is how WaaS runs, so it's `waas.yaml`'s `deliver.signing`, not this file's ([Signing](waas-file.md#signing)). The policy's `signing` rule makes it a must ([Policy](#policy)).
+How images are signed is how waas runs, so it's `waas.yaml`'s `deliver.signing`, not this file's ([Signing](waas-file.md#signing)). The policy's `signing` rule makes it a must ([Policy](#policy)).
 
 ## Policy
 

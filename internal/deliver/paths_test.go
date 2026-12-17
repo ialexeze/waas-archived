@@ -22,7 +22,7 @@ func TestRun_Paths(t *testing.T) {
 		"unchanged files": {func(*Request, *fakes) {}, Unchanged},
 		"changed files":   {func(_ *Request, f *fakes) { f.changed = 1 }, Built},
 		"no paths":        {func(r *Request, _ *fakes) { r.Paths = nil }, Built},
-		"not a WaaS tag":  {nil, Built},
+		"not a waas tag":  {nil, Built},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r, d, f := setup(t, "build-5-sha-bbbbbbb")

@@ -8,7 +8,7 @@ import (
 
 // The services file's shape: every field it may set, decoded strictly, so
 // that a misspelt or removed field is refused rather than ignored. A team's
-// own fields go under extra, which WaaS carries and never reads.
+// own fields go under extra, which waas carries and never reads.
 type fileSchema struct {
 	Metadata     *metadataSchema             `yaml:"metadata"`
 	Repositories map[string]repositorySchema `yaml:"repositories"`
@@ -76,7 +76,7 @@ type environmentSchema struct {
 }
 
 // readerFields are for the people who read the file, and extra for a
-// team's own: WaaS acts on neither.
+// team's own: waas acts on neither.
 type readerFields struct {
 	Description any            `yaml:"description"`
 	Notes       any            `yaml:"notes"`

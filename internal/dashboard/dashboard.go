@@ -45,7 +45,7 @@ func Live(name, template, environment, file, service string) (l Link, ok bool) {
 	return Link{Label: label(name, "live deployment"), Text: app + " in " + environment, URL: u}, true
 }
 
-// Deliveries is the link to a recorded delivery: name, such as WaaS,
+// Deliveries is the link to a recorded delivery: name, such as waas,
 // labels it.
 func Deliveries(name, u, service, environment string) Link {
 	return Link{Label: label(name, "deliveries"), Text: service + " in " + environment, URL: u}

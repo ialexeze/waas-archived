@@ -1,7 +1,7 @@
-// Package config reads waas.yaml, WaaS's own settings: the repository, where
+// Package config reads waas.yaml, waas's own settings: the repository, where
 // the GitOps repository and the services file are, the registry, the plan's
 // file, and how deliveries and notices run. The services file says what is
-// delivered; this file says how WaaS runs.
+// delivered; this file says how waas runs.
 //
 // Any field can be set on the command line too, with --set path=value. A
 // field set there wins, then the repository's waas.yaml (-f), then the

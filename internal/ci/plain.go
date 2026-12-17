@@ -14,10 +14,10 @@ import (
 	"github.com/rollwright/waas/internal/env"
 )
 
-// PlainName names any CI WaaS does not know, and a laptop.
+// PlainName names any CI waas does not know, and a laptop.
 const PlainName = "plain"
 
-// Plain is a run in a CI WaaS does not know. The run is WAAS_REPOSITORY,
+// Plain is a run in a CI waas does not know. The run is WAAS_REPOSITORY,
 // WAAS_SLUG, WAAS_BRANCH, WAAS_COMMIT and WAAS_RUN, and its Event; one unset is asked of git
 // in the working directory (the repository is its top directory's name, the
 // slug owner/name from origin's URL), and is "" without one. Outputs go nowhere; the summary is printed to Out.

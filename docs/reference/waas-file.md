@@ -1,6 +1,6 @@
 # waas.yaml
 
-`waas.yaml` is WaaS's own configuration: where the GitOps repository and the services file are, where images go, and how deliveries and notices run. [The services file](services-file.md) says what your repositories deliver and how they're built. `waas.yaml` says how WaaS runs.
+`waas.yaml` is waas's own configuration: where the GitOps repository and the services file are, where images go, and how deliveries and notices run. [The services file](services-file.md) says what your repositories deliver and how they're built. `waas.yaml` says how waas runs.
 
 ```yaml
 gitops:
@@ -61,7 +61,7 @@ The GitOps repository's file can't set what is needed to read it, or what is rea
 | `dashboards.gitops.name`, `.url` | | the GitOps controller's link to the delivery's app ([Dashboards](#dashboards)) |
 | `dashboards.deliveries.name`, `.url`, `.service_link` | | where deliveries are recorded and linked ([Dashboards](#dashboards)) |
 
-What changes run to run (the branch, the commit, the tag, which planned service `deliver` runs, `--result`) is a flag. Secrets are never in the file: WaaS reads them from its environment, as [the environment reference](environment.md) lists.
+What changes run to run (the branch, the commit, the tag, which planned service `deliver` runs, `--result`) is a flag. Secrets are never in the file: waas reads them from its environment, as [the environment reference](environment.md) lists.
 
 ## Dashboards
 
@@ -88,7 +88,7 @@ Every URL is an http or https address, or the file is refused. The same file wor
 
 ## Signing
 
-`deliver.signing` signs every image WaaS builds or promotes, with [cosign](https://github.com/sigstore/cosign), by digest, before its tag is written. Set it in the GitOps repository's `waas.yaml`, for every repository; the policy's `signing` rule holds a repository's own `waas.yaml` to it ([Policy](services-file.md#policy)).
+`deliver.signing` signs every image waas builds or promotes, with [cosign](https://github.com/sigstore/cosign), by digest, before its tag is written. Set it in the GitOps repository's `waas.yaml`, for every repository; the policy's `signing` rule holds a repository's own `waas.yaml` to it ([Policy](services-file.md#policy)).
 
 ```yaml
 deliver:

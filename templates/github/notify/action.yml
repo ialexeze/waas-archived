@@ -1,4 +1,4 @@
-name: 'WaaS Notify'
+name: 'waas Notify'
 description: >-
   Runs waas notify once after every delivery: one notice for the run, a line for each service, when something
   changed or failed. Without a webhook, nothing is sent.
@@ -36,7 +36,7 @@ runs:
           waas.json
         sparse-checkout-cone-mode: false
 
-    - name: Set up the WaaS CLI
+    - name: Set up the waas CLI
       uses: rollwright/waas/templates/github/setup-waas@main
 
     - name: Notify

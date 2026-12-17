@@ -1,5 +1,5 @@
 #!/bin/sh
-# Delivers a repository from any CI, or a laptop: what WaaS's GitHub workflow
+# Delivers a repository from any CI, or a laptop: what waas's GitHub workflow
 # and GitLab template do, in plain shell. Run it at the repository's root
 # after a push to an environment's branch, signed in to the registry.
 #

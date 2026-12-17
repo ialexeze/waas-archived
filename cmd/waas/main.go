@@ -1,4 +1,4 @@
-// Command waas does the data work of WaaS's workflows (see package cli).
+// Command waas does the data work of waas's workflows (see package cli).
 package main
 
 import (
@@ -19,7 +19,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "❌", err)
 		// In a CI with a summary, the failure is there too; plain has
 		// printed it already.
-		_ = ci.Detect(os.Getenv, nil).Summary("## WaaS failed\n\n```\n" + err.Error() + "\n```")
+		_ = ci.Detect(os.Getenv, nil).Summary("## waas failed\n\n```\n" + err.Error() + "\n```")
 		os.Exit(1)
 	}
 }

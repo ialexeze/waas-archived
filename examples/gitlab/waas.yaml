@@ -1,4 +1,4 @@
-# The project's waas.yaml, at its root: what WaaS reads before the GitOps
+# The project's waas.yaml, at its root: what waas reads before the GitOps
 # repository, where that repository is and that the services file is in it.
 # The GitOps repository's own waas.yaml says the rest.
 gitops:

@@ -303,10 +303,10 @@ func TestFailures(t *testing.T) {
 func TestSummary(t *testing.T) {
 	live, _ := dashboard.Live("Argo CD", "https://argo/{environment}-{app}", "staging", "environment/staging/backend.yaml", "api")
 	s := Summary(Row{Service: "api", Environment: "staging", Image: "x:1", Commit: commit, Result: "built",
-		File: "environment/staging/backend.yaml", Links: []dashboard.Link{live, dashboard.Deliveries("WaaS", "https://waas/x", "api", "staging")}})
+		File: "environment/staging/backend.yaml", Links: []dashboard.Link{live, dashboard.Deliveries("waas", "https://waas/x", "api", "staging")}})
 	for _, want := range []string{"`ccccccc`", "| GitOps | `environment/staging/backend.yaml` |",
 		"**Argo CD live deployment:** [backend in staging](https://argo/staging-backend)",
-		"**WaaS deliveries:** [api in staging](https://waas/x)"} {
+		"**waas deliveries:** [api in staging](https://waas/x)"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("want %q in:\n%s", want, s)
 		}

@@ -100,7 +100,7 @@ type None struct{}
 
 func (None) Notify(context.Context, Message) error { return nil }
 
-// Titles are the titles of the kinds of run WaaS's workflows notify about;
+// Titles are the titles of the kinds of run waas's workflows notify about;
 // any other kind is Workflow.
 var Titles = map[string]string{
 	"workload":             "Delivery",

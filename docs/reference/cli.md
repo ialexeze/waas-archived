@@ -10,7 +10,7 @@ Every command takes these two flags.
 
 | Flag | Default | What it is |
 |---|---|---|
-| `-f` | the working directory's | WaaS's settings: a `waas.yaml`, or a directory holding one |
+| `-f` | the working directory's | waas's settings: a `waas.yaml`, or a directory holding one |
 | `--set path=value` | | a field of `waas.yaml` by its dotted path, over the file's; repeat for more, the last winning |
 
 The value is YAML, so `true`, `3` and `[a, b]` are a boolean, a number and a list. Text that isn't valid YAML, such as `@here`, is taken as it is.

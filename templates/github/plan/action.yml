@@ -1,4 +1,4 @@
-name: 'WaaS Plan'
+name: 'waas Plan'
 description: >-
   Runs waas plan: the environment the pushed branch delivers to, whether its deliver_on takes this push, and what
   each service there will do (unchanged, promoted or built), with the registry and the GitOps repository checked
@@ -7,7 +7,7 @@ description: >-
 
 inputs:
   file:
-    description: "WaaS's settings, waas.yaml, or a directory holding one. Empty: the repository's, at its root, when there is one"
+    description: "waas's settings, waas.yaml, or a directory holding one. Empty: the repository's, at its root, when there is one"
     required: false
     default: ''
   set:
@@ -38,7 +38,7 @@ runs:
     - name: Checkout the repository
       uses: actions/checkout@v5
 
-    - name: Set up the WaaS CLI
+    - name: Set up the waas CLI
       uses: rollwright/waas/templates/github/setup-waas@main
 
     - name: Plan

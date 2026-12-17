@@ -1,4 +1,4 @@
-// Package env names every environment variable WaaS reads as its own
+// Package env names every environment variable waas reads as its own
 // setting. A flag that one defaults is read through Get, and the flag wins.
 //
 // The variables a CI sets about its run (GITHUB_*, CI_*) are not here: each
@@ -7,7 +7,7 @@ package env
 
 import "os"
 
-// The run, outside a CI WaaS knows (the plain CI); unset, git is asked.
+// The run, outside a CI waas knows (the plain CI); unset, git is asked.
 const (
 	// Repository is the repository's name, without its owner.
 	Repository = "WAAS_REPOSITORY"
@@ -39,7 +39,7 @@ const (
 	GitToken = "GIT_TOKEN"
 )
 
-// Where WaaS reports, and how it signs in.
+// Where waas reports, and how it signs in.
 const (
 	// Output is the dotenv file outputs go to in GitLab, declared as the
 	// job's artifacts:reports:dotenv.
