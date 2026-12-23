@@ -1,3 +1,7 @@
+> [!IMPORTANT]
+> **This repository is archived.** Development continues at [intentd/waas](https://github.com/intentd/waas).
+> The install and quick-start instructions below refer to this repository and will not be maintained.
+
 <div align="center">
   <img src="./assets/waas.svg" alt="waas, Workflow as a Service" height="64" />
 
